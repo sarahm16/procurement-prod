@@ -166,7 +166,10 @@ const loadFilters = () => {
         phase: PHASES.includes(saved.phase) ? saved.phase : "ops",
         types: list(saved.types),
         pms: list(saved.pms),
-        statuses: { ops: list(saved.statuses?.ops), finance: list(saved.statuses?.finance) },
+        statuses: {
+          ops: list(saved.statuses?.ops),
+          finance: list(saved.statuses?.finance),
+        },
       };
     }
     // Filters saved before the Finance view existed were all ops.
@@ -234,7 +237,8 @@ const makeTests = (q, f, byId) => {
     phase: (w) => phaseOf(w) === f.phase,
     search: (w) => !q || searchText(w).includes(q),
     types: (w) => !f.types.length || f.types.includes(w.type),
-    statuses: (w) => !picked.length || picked.includes(statusForFilter(w, byId)),
+    statuses: (w) =>
+      !picked.length || picked.includes(statusForFilter(w, byId)),
     pms: (w) => !f.pms.length || pmKeys(w).some((n) => f.pms.includes(n)),
   };
 };
@@ -311,7 +315,10 @@ function Workorders() {
 
   const phase = filters.phase;
 
-  const byId = useMemo(() => new Map(workorders.map((w) => [w.id, w])), [workorders]);
+  const byId = useMemo(
+    () => new Map(workorders.map((w) => [w.id, w])),
+    [workorders],
+  );
 
   const tests = useMemo(
     () => makeTests(search.trim().toLowerCase(), filters, byId),
@@ -349,7 +356,8 @@ function Workorders() {
 
   /** Chip options with counts, each group counted against the other groups. */
   const facets = useMemo(() => {
-    const without = (...skip) => workorders.filter((w) => passes(tests, w, ...skip));
+    const without = (...skip) =>
+      workorders.filter((w) => passes(tests, w, ...skip));
     const forTypes = without("types");
     const forStatuses = without("statuses");
     const forPms = without("pms");
@@ -358,10 +366,16 @@ function Workorders() {
     const forPhases = without("phase", "statuses");
 
     const typeCounts = countBy(forTypes, (w) => [w.type]);
-    const statusCounts = countBy(forStatuses, (w) => [statusForFilter(w, byId)]);
+    const statusCounts = countBy(forStatuses, (w) => [
+      statusForFilter(w, byId),
+    ]);
     const pmCounts = countBy(forPms, pmKeys);
-    const phaseCounts = Object.fromEntries(countBy(forPhases, (w) => [phaseOf(w)]));
-    const phaseStatuses = statuses.filter((st) => (st.phase ?? "ops") === phase);
+    const phaseCounts = Object.fromEntries(
+      countBy(forPhases, (w) => [phaseOf(w)]),
+    );
+    const phaseStatuses = statuses.filter(
+      (st) => (st.phase ?? "ops") === phase,
+    );
 
     // Types in the order they're defined, then anything unexpected in the data.
     const typeNames = [
@@ -403,7 +417,10 @@ function Workorders() {
         { name: NO_PM, count: pmCounts.get(NO_PM) ?? 0 },
       ],
       totals: { types: forTypes.length, statuses: forStatuses.length },
-      phaseCounts: { ops: phaseCounts.ops ?? 0, finance: phaseCounts.finance ?? 0 },
+      phaseCounts: {
+        ops: phaseCounts.ops ?? 0,
+        finance: phaseCounts.finance ?? 0,
+      },
     };
   }, [workorders, tests, statuses, byId, phase]);
 
@@ -560,13 +577,20 @@ function Workorders() {
           row.__isChild ? (
             ""
           ) : value == null ? (
-            <Typography component="span" sx={{ fontSize: "inherit", color: "text.disabled" }}>
+            <Typography
+              component="span"
+              sx={{ fontSize: "inherit", color: "text.disabled" }}
+            >
               —
             </Typography>
           ) : (
             <Typography
               component="span"
-              sx={{ fontSize: "inherit", fontWeight: 700, color: marginColor(value) }}
+              sx={{
+                fontSize: "inherit",
+                fontWeight: 700,
+                color: marginColor(value),
+              }}
             >
               {value.toFixed(1)}%
             </Typography>
@@ -643,13 +667,17 @@ function Workorders() {
         user_id: user?.id,
         created_by_email: user?.email,
         scope_of_work: form.scope_of_work,
-        services: services
-          .filter((s) => s.service_id)
-          .map((s) => ({
-            service_id: Number(s.service_id),
-            client_price: s.client_price === "" ? null : Number(s.client_price),
-            vendor_price: s.vendor_price === "" ? null : Number(s.vendor_price),
-          })),
+        services: form?.program_id
+          ? []
+          : services
+              .filter((s) => s.service_id)
+              .map((s) => ({
+                service_id: Number(s.service_id),
+                client_price:
+                  s.client_price === "" ? null : Number(s.client_price),
+                vendor_price:
+                  s.vendor_price === "" ? null : Number(s.vendor_price),
+              })),
         role_assignments: Object.entries(roleAssignments || {}).flatMap(
           ([roleId, empIds]) =>
             empIds.map((employee_id) => ({
@@ -657,6 +685,7 @@ function Workorders() {
               employee_id: Number(employee_id),
             })),
         ),
+        program_id: form?.program_id,
       };
 
       await axios.post("/api/workorders", payload);
@@ -744,7 +773,9 @@ function Workorders() {
           search={search}
           onSearchChange={setSearch}
           searchPlaceholder="Search WO #, site, client, vendor, PM…"
-          exportFileName={phase === "finance" ? "work-orders-finance" : "work-orders"}
+          exportFileName={
+            phase === "finance" ? "work-orders-finance" : "work-orders"
+          }
           treeData
           getTreeDataPath={getTreeDataPath}
           groupingColDef={groupingColDef}

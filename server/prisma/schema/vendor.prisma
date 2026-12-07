@@ -37,6 +37,7 @@ model Vendors {
   MobilizationFees        WorkOrderMobilizationFees[]
   PortalUsers             VendorUsers[]
   Documents               VendorDocuments[]
+  VendorRates             WorkOrderVendorRates[]
 
 }
 

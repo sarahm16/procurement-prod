@@ -1,0 +1,54 @@
+{
+  "name": "MetroNet Ice Machine PM",
+  "equipment_type": "Ice Machine",
+  "definition": {
+    "sections": [
+      {
+        "title": "Checklist",
+        "fields": [
+          {
+            "key": "clean",
+            "label": "Clean the unit",
+            "type": "check"
+          },
+          {
+            "key": "sanitize",
+            "label": "Sanitize the unit",
+            "type": "check"
+          },
+          {
+            "key": "clean_filter",
+            "label": "Clean the filter",
+            "type": "check"
+          },
+          {
+            "key": "check_temps",
+            "label": "Check temperatures",
+            "type": "check"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "textarea",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "Photos",
+        "fields": [
+          {
+            "key": "before",
+            "label": "Before",
+            "type": "photo"
+          },
+          {
+            "key": "after",
+            "label": "After",
+            "type": "photo"
+          }
+        ]
+      }
+    ]
+  }
+}

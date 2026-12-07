@@ -29,6 +29,10 @@ model Employees {
   VendorDocumentsUploaded VendorDocuments[]           @relation("VendorDocumentUploadedBy")
   VendorDocumentsDeleted  VendorDocuments[]           @relation("VendorDocumentDeletedBy")
 
+  ProgramsCreated         WorkOrderPrograms[] @relation("ProgramCreatedBy")
+  ProgramRoundsCreated    ProgramRounds[]     @relation("ProgramRoundCreatedBy")
+  WorkEntriesEntered      WorkEntries[]       @relation("WorkEntryEnteredBy")
+
 }
 
 model InternalRoles {

@@ -42,6 +42,8 @@ model Clients {
   Contracts          Contracts[]
   Sites              Sites[]
   PortalUsers        ClientUsers[]
+  Programs           WorkOrderPrograms[]
+  ProgramRounds      ProgramRounds[]
 }
 
 model Companies {

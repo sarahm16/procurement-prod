@@ -48,6 +48,7 @@ export function WorkOrderDetailProvider({ id, children }) {
       try {
         const { data } = await axios.get(`/api/workorders/${id}`, { signal });
         setDetails({
+          program_id: data?.program_id,
           status: data.status,
           work_order_number: data.work_order_number,
           external_id: data?.external_id,

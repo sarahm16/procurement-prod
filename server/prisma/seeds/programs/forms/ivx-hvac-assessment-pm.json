@@ -1,0 +1,220 @@
+{
+  "name": "IVX HVAC Assessment and PM",
+  "equipment_type": "HVAC Unit",
+  "definition": {
+    "sections": [
+      {
+        "title": "Unit details",
+        "fields": [
+          {
+            "key": "make",
+            "label": "Make",
+            "type": "text",
+            "on": "equipment"
+          },
+          {
+            "key": "model",
+            "label": "Model",
+            "type": "text",
+            "on": "equipment"
+          },
+          {
+            "key": "serial_number",
+            "label": "Serial number",
+            "type": "text",
+            "on": "equipment"
+          },
+          {
+            "key": "tonnage",
+            "label": "Tonnage",
+            "type": "number",
+            "unit": "tons",
+            "min": 0,
+            "max": 100,
+            "on": "equipment"
+          },
+          {
+            "key": "age_years",
+            "label": "Age",
+            "type": "number",
+            "unit": "years",
+            "min": 0,
+            "max": 100,
+            "on": "equipment"
+          },
+          {
+            "key": "refrigerant_type",
+            "label": "Refrigerant type",
+            "type": "text",
+            "on": "equipment"
+          }
+        ]
+      },
+      {
+        "title": "Service",
+        "fields": [
+          {
+            "key": "condition",
+            "label": "Condition",
+            "type": "choice",
+            "options": [
+              {
+                "value": "Good",
+                "help": "Replacement likely 3+ years out"
+              },
+              {
+                "value": "Fair",
+                "help": "Replacement likely in 2–3 years"
+              },
+              {
+                "value": "Poor",
+                "help": "Replacement likely in 0–2 years"
+              }
+            ]
+          },
+          {
+            "key": "refrigerant_added_lbs",
+            "label": "Refrigerant added",
+            "type": "number",
+            "unit": "lbs",
+            "min": 0,
+            "max": 200,
+            "help": "Enter 0 if none"
+          },
+          {
+            "key": "filters_replaced",
+            "label": "Filters replaced",
+            "type": "yesno"
+          }
+        ]
+      },
+      {
+        "title": "Checklist",
+        "fields": [
+          {
+            "key": "air_distribution",
+            "label": "Air distribution system",
+            "type": "check",
+            "items": [
+              "Inspect ductwork for air leaks",
+              "Inspect duct connections, seams, and seals",
+              "Verify proper airflow throughout serviced areas",
+              "Identify damaged or deteriorated duct insulation"
+            ]
+          },
+          {
+            "key": "air_filters",
+            "label": "Air filters",
+            "type": "check",
+            "items": [
+              "Inspect all air filters and document condition",
+              "Replace filters as required",
+              "Verify proper filter sizing and installation"
+            ]
+          },
+          {
+            "key": "thermostat_controls",
+            "label": "Thermostat and controls",
+            "type": "check",
+            "items": [
+              "Verify thermostat operation, accuracy, and calibration",
+              "Confirm scheduling and programming settings",
+              "Verify thermostat–equipment communication",
+              "Inspect control wiring and connections"
+            ]
+          },
+          {
+            "key": "coil_cleaning",
+            "label": "Coil and heat exchanger cleaning",
+            "type": "check",
+            "items": [
+              "Inspect evaporator and condenser coils",
+              "Clean coils as needed",
+              "Inspect heat exchangers",
+              "Report corrosion, damage, or deterioration"
+            ]
+          },
+          {
+            "key": "system_calibration",
+            "label": "System calibration",
+            "type": "check",
+            "items": [
+              "Calibrate thermostats, sensors, and control devices",
+              "Verify control sequences",
+              "Confirm operating parameters are within spec"
+            ]
+          },
+          {
+            "key": "predictive_maintenance",
+            "label": "Predictive maintenance review",
+            "type": "check",
+            "items": [
+              "Inspect components for wear (belts, motors, bearings, capacitors, contactors, relays, sensors, fans)",
+              "Identify components approaching end-of-life",
+              "Recommend replacement of worn or failing parts"
+            ]
+          },
+          {
+            "key": "energy_efficiency",
+            "label": "Energy efficiency evaluation",
+            "type": "check",
+            "items": [
+              "Identify efficiency improvement opportunities",
+              "Note outdated or inefficient components",
+              "Recommend energy-reducing upgrades"
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Photos",
+        "fields": [
+          {
+            "key": "name_plate",
+            "label": "Name plate",
+            "type": "photo"
+          },
+          {
+            "key": "coil_before",
+            "label": "Coil, before",
+            "type": "photo"
+          },
+          {
+            "key": "coil_after",
+            "label": "Coil, after",
+            "type": "photo"
+          },
+          {
+            "key": "air_filter",
+            "label": "Air filter",
+            "type": "photo"
+          }
+        ]
+      },
+      {
+        "title": "Report",
+        "fields": [
+          {
+            "key": "work_summary",
+            "label": "Work summary",
+            "type": "textarea",
+            "help": "What was done"
+          },
+          {
+            "key": "repairs_needed",
+            "label": "Repairs needed",
+            "type": "textarea",
+            "required": false,
+            "help": "Items to repair or replace"
+          },
+          {
+            "key": "energy_recommendations",
+            "label": "Energy recommendations",
+            "type": "textarea",
+            "required": false
+          }
+        ]
+      }
+    ]
+  }
+}

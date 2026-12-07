@@ -1,0 +1,63 @@
+{
+  "name": "MetroNet Exhaust Fan PM",
+  "equipment_type": "Exhaust Fan",
+  "definition": {
+    "sections": [
+      {
+        "title": "Fan",
+        "fields": [
+          {
+            "key": "fan_type",
+            "label": "Fan type",
+            "type": "choice",
+            "on": "equipment",
+            "options": [
+              {
+                "value": "Roof mounted"
+              },
+              {
+                "value": "Inline"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "title": "Checklist",
+        "fields": [
+          {
+            "key": "lube",
+            "label": "Lubricate fan",
+            "type": "check"
+          },
+          {
+            "key": "clean",
+            "label": "Clean fan",
+            "type": "check"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "textarea",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "Photos",
+        "fields": [
+          {
+            "key": "before",
+            "label": "Before",
+            "type": "photo"
+          },
+          {
+            "key": "after",
+            "label": "After",
+            "type": "photo"
+          }
+        ]
+      }
+    ]
+  }
+}

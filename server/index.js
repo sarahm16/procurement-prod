@@ -38,6 +38,7 @@ import quickbooksRouter from "./routes/quickbooks.js";
 import textRequestRouter from "./routes/textRequest.js";
 import dashboardRouter from "./routes/dashboard.js";
 import reportsRouter from "./routes/reports.js";
+import programWorkOrdersRouter from "./routes/programWorkOrders.js";
 
 import prisma from "./db.js";
 
@@ -90,6 +91,7 @@ app.use("/api/quickbooks", quickbooksRouter(prisma));
 app.use("/api/text-request", textRequestRouter(prisma));
 app.use("/api/dashboard", dashboardRouter(prisma));
 app.use("/api/reports", reportsRouter(prisma));
+app.use("/api/program-work-orders", programWorkOrdersRouter(prisma));
 
 // Catch-all LAST — hands everything else to React Router
 // app.get("/*splat", (req, res) => {

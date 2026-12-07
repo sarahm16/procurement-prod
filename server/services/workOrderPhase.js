@@ -14,6 +14,7 @@
 //
 // Statuses are looked up by name, so this works whatever ids they got.
 import { logActivity } from "../utils/logActivity.js";
+import { ProgramWorkOrderError, lockProgramLines, unlockProgramLines } from "./programs/programWorkOrders.js";
 
 const WORK_ORDER_ENTITY_TYPE_ID = 4;
 
@@ -114,6 +115,15 @@ export async function moveToFinance(prisma, { id, userId }) {
       );
     }
 
+    // Program work orders (PM, hourly…): every unit done and every line
+    // priced, then the lines are written to the work order and locked.
+    try {
+      await lockProgramLines(tx, wo.id);
+    } catch (e) {
+      if (e instanceof ProgramWorkOrderError) throw new PhaseError(e.status, e.message);
+      throw e;
+    }
+
     const finOpen = await statusNamed(tx, FINANCE_START);
 
     await tx.workOrders.update({
@@ -173,6 +183,9 @@ export async function moveBackToOps(prisma, { id, userId, reason }) {
     }
 
     const reopened = await statusNamed(tx, OPS_REOPENED);
+
+    // Program lines come off so the totals follow the current rates again.
+    await unlockProgramLines(tx, wo.id);
 
     await tx.workOrders.update({
       where: { id: wo.id },

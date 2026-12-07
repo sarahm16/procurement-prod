@@ -23,6 +23,8 @@ model WorkOrders {
   portal_released_by   Int?
   PortalReleasedBy     Employees?                @relation("WorkOrderPortalReleasedBy", fields: [portal_released_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
   
+  Program              ProgramWorkOrders?
+
   Attachments          WorkOrderAttachments[]
   Communications       WorkOrderCommunications[]
   MSAs                 WorkOrderMSAs[]
@@ -55,6 +57,13 @@ model WorkOrderServices {
   trade_id      Int
   WorkOrder     WorkOrders @relation(fields: [work_order_id], references: [id], onUpdate: NoAction, map: "FK__WorkOrder__work___6442E2C9")
   Service       Trades     @relation(fields: [trade_id], references: [id])
+
+  description   String?    @db.VarChar(200)
+  quantity      Decimal?   @db.Decimal(10, 2)
+  unit          String?    @db.VarChar(20)
+  client_rate   Decimal?   @db.Decimal(19, 4)
+  vendor_rate   Decimal?   @db.Decimal(19, 4)
+  rate_item_id  Int?
 }
 
 model WorkOrderMSAs {

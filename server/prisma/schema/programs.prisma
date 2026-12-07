@@ -1,0 +1,327 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Work order programs: rate-card work orders (PM, hourly, and whatever's next)
+//
+// A PROGRAM is a client's setup for one kind of job: "IVX HVAC PM", "MetroNet
+// Exhaust Fan PM", "Acme plant expansion (hourly)". It says
+//   - how the price adds up: its RATE ITEMS, each a line on the invoice
+//     ("HVAC 4–10 tons", "Supervisor hour") with a unit, a quantity source,
+//     and client rates (the vendor's rates belong to each work order)
+//   - which add-ons its work orders use: equipment + forms, rounds, several
+//     visits. Hours and hand-entered quantities need no switch: a rate item
+//     whose quantity comes from entries takes them.
+// No contract is needed. A program belongs to a client.
+//
+//   WorkOrderPrograms     the setup
+//   RateItems             its invoice lines
+//   RateItemSitePrices    client rate per site (overrides the item's default)
+//   WorkOrderVendorRates  what the work order's vendor is paid per line
+//   ProgramRounds         a cycle across a client's sites ("Spring 2027")
+//   ProgramWorkOrders     links a work order to its program (1:1 with WorkOrders)
+//   WorkEntries           quantities ops logs: hours by role, or any counted thing
+//
+//   EquipmentTypes, Equipment          units at sites, by barcode
+//   WorkOrderForms                     vendor forms as JSON, versioned
+//   EquipmentRecords, …Photos          one unit on one work order
+//
+// Every rate-card work order ends as WorkOrderServices lines (quantity × rate),
+// which is all finance, QuickBooks and the reports read. See DESIGN.md.
+//
+// SQL Server has no JSON column type in Prisma, so JSON is NVarChar(Max).
+// ─────────────────────────────────────────────────────────────────────────────
+
+model WorkOrderPrograms {
+  id                Int       @id @default(autoincrement())
+  client_id         Int
+  /// "IVX HVAC PM", "Acme plant expansion"
+  name              String    @db.VarChar(100)
+  /// Reporting group, e.g. "pm". Drives the Reports pillar once it's named.
+  category          String?   @db.VarChar(30)
+  /// Default scope of work for new work orders.
+  scope_of_work     String?   @db.VarChar(1000)
+
+  // ── Add-ons ──
+  /// Units by barcode with a vendor form per unit.
+  uses_equipment    Boolean   @default(false)
+  equipment_type_id Int?
+  form_id           Int?
+  /// assessment     registers units (once per site)
+  /// pm             services the units on file, every round
+  /// assessment_pm  both on one visit
+  equipment_mode    String?   @db.VarChar(20)
+  /// Vendors may log units that aren't on file yet.
+  vendors_can_add   Boolean   @default(true)
+  /// Work orders are created in rounds across sites.
+  uses_rounds       Boolean   @default(false)
+  /// More than one check-in / check-out per vendor.
+  multiple_visits   Boolean   @default(false)
+  /// PandaDoc template for this program's work order MSAs. Needs a pricing
+  /// table named "Pricing Table 1". Null = PANDADOC_PROGRAM_MSA_ID from .env.
+  msa_template_id   String?   @db.VarChar(50)
+
+  active            Boolean   @default(true)
+  created_at        DateTime  @default(now())
+  created_by        Int
+
+  Client            Clients         @relation(fields: [client_id], references: [id], onUpdate: NoAction)
+  EquipmentType     EquipmentTypes? @relation(fields: [equipment_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Form              WorkOrderForms? @relation(fields: [form_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  CreatedBy         Employees       @relation("ProgramCreatedBy", fields: [created_by], references: [id], onUpdate: NoAction)
+  RateItems         RateItems[]
+  WorkOrders        ProgramWorkOrders[]
+
+  @@unique([client_id, name])
+}
+
+model RateItems {
+  id               Int       @id @default(autoincrement())
+  program_id       Int
+  /// As it reads on the invoice: "HVAC PM 4–10 tons", "Supervisor"
+  label            String    @db.VarChar(100)
+  /// "unit", "hour", "visit"… printed after the quantity
+  unit             String    @db.VarChar(20)
+  /// units    counted from completed equipment records that match below
+  /// entries  summed from WorkEntries (hours, or anything ops counts)
+  quantity_source  String    @db.VarChar(20)
+  /// For quantity_source "units": the tonnage range, min < tons <= max.
+  /// Both null = every unit (flat price).
+  min_tons         Decimal?  @db.Decimal(6, 2)
+  max_tons         Decimal?  @db.Decimal(6, 2)
+  /// The trade the line is billed under (HVAC, General Labor…).
+  trade_id         Int
+  /// Rate for every site without its own (RateItemSitePrices).
+  client_rate      Decimal?  @db.Decimal(19, 4)
+  sort_order       Int       @default(0)
+  active           Boolean   @default(true)
+
+  Program          WorkOrderPrograms      @relation(fields: [program_id], references: [id], onUpdate: NoAction)
+  Trade            Trades                 @relation(fields: [trade_id], references: [id], onUpdate: NoAction)
+  SitePrices       RateItemSitePrices[]
+  WorkOrderVendorRates WorkOrderVendorRates[]
+  EquipmentRecords EquipmentRecords[]
+  Entries          WorkEntries[]
+
+  @@unique([program_id, label])
+}
+
+model RateItemSitePrices {
+  id           Int      @id @default(autoincrement())
+  rate_item_id Int
+  site_id      Int
+  client_rate  Decimal  @db.Decimal(19, 4)
+  updated_at   DateTime @default(now()) @updatedAt
+  updated_by   Int?
+
+  RateItem     RateItems @relation(fields: [rate_item_id], references: [id], onUpdate: NoAction)
+  Site         Sites     @relation(fields: [site_id], references: [id], onUpdate: NoAction)
+
+  @@unique([rate_item_id, site_id])
+  @@index([site_id])
+}
+
+/// What the work order's vendor is paid per line, agreed before they go out
+/// and sent on the work order MSA. Belongs to one work order: the next round
+/// starts with none. vendor_id is the vendor the rate was agreed with; if the
+/// work order's vendor changes, these stop counting (and come back if the
+/// first vendor is put back).
+model WorkOrderVendorRates {
+  id                    Int      @id @default(autoincrement())
+  program_work_order_id Int
+  rate_item_id          Int
+  vendor_id             Int
+  vendor_rate           Decimal  @db.Decimal(19, 4)
+  updated_at            DateTime @default(now()) @updatedAt
+  updated_by            Int?
+
+  ProgramWorkOrder      ProgramWorkOrders @relation(fields: [program_work_order_id], references: [id], onUpdate: NoAction)
+  RateItem              RateItems         @relation(fields: [rate_item_id], references: [id], onUpdate: NoAction)
+  Vendor                Vendors           @relation(fields: [vendor_id], references: [id], onUpdate: NoAction)
+
+  @@unique([program_work_order_id, vendor_id, rate_item_id])
+  @@index([vendor_id])
+}
+
+model ProgramRounds {
+  id          Int       @id @default(autoincrement())
+  client_id   Int
+  /// "Spring 2027". One round can cover several programs (HVAC, fans, ice).
+  name        String    @db.VarChar(100)
+  starts_on   DateTime? @db.Date
+  due_on      DateTime? @db.Date
+  notes       String?   @db.VarChar(1000)
+  created_at  DateTime  @default(now())
+  created_by  Int
+
+  Client      Clients   @relation(fields: [client_id], references: [id], onUpdate: NoAction)
+  CreatedBy   Employees @relation("ProgramRoundCreatedBy", fields: [created_by], references: [id], onUpdate: NoAction)
+  WorkOrders  ProgramWorkOrders[]
+
+  @@unique([client_id, name])
+}
+
+/// The program half of a work order. Everything else (status, phase, vendor,
+/// dates, scope, team, messages, finance) stays on WorkOrders.
+/// "One per site per program per round" and "one assessment per site" are
+/// checked in code: SQL Server can't hold a unique index that ignores rows
+/// with no round, and hourly jobs can have many work orders at one site.
+model ProgramWorkOrders {
+  id            Int       @id @default(autoincrement())
+  work_order_id Int       @unique
+  program_id    Int
+  round_id      Int?
+  site_id       Int
+
+  WorkOrder        WorkOrders        @relation(fields: [work_order_id], references: [id], onUpdate: NoAction)
+  Program          WorkOrderPrograms @relation(fields: [program_id], references: [id], onUpdate: NoAction)
+  Round            ProgramRounds?    @relation(fields: [round_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  EquipmentRecords EquipmentRecords[]
+  Entries          WorkEntries[]
+  VendorRates      WorkOrderVendorRates[]
+  EquipmentFound   Equipment[]       @relation("EquipmentFoundOn")
+
+  @@index([program_id, site_id])
+  @@index([round_id])
+}
+
+/// A quantity ops logs against a rate item. Hours: "3 people × 8 hours on
+/// Dec 2". Anything else counted by hand: people 1, amount = the count.
+/// Quantity = people × amount. The rates are copied on when it's saved, so a
+/// later rate change doesn't rewrite logged work.
+model WorkEntries {
+  id                       Int       @id @default(autoincrement())
+  program_work_order_id    Int
+  rate_item_id             Int
+  work_date                DateTime? @db.Date
+  people                   Int       @default(1)
+  /// Hours per person, or the count
+  amount                   Decimal   @db.Decimal(10, 2)
+  notes                    String?   @db.VarChar(500)
+  client_rate              Decimal?  @db.Decimal(19, 4)
+  vendor_rate              Decimal?  @db.Decimal(19, 4)
+  entered_by               Int
+  created_at               DateTime  @default(now())
+  updated_at               DateTime  @default(now()) @updatedAt
+
+  ProgramWorkOrder         ProgramWorkOrders @relation(fields: [program_work_order_id], references: [id], onUpdate: NoAction)
+  RateItem                 RateItems         @relation(fields: [rate_item_id], references: [id], onUpdate: NoAction)
+  EnteredBy                Employees         @relation("WorkEntryEnteredBy", fields: [entered_by], references: [id], onUpdate: NoAction)
+
+  @@index([program_work_order_id, work_date])
+}
+
+// ── Equipment add-on ───────────────────────────────────────────────────
+
+model EquipmentTypes {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique @db.VarChar(50)   // "HVAC Unit"
+  /// Sized by tonnage (HVAC). Units rate items can match on it.
+  has_tonnage Boolean  @default(false)
+  sort_order  Int      @default(0)
+  active      Boolean  @default(true)
+
+  Equipment   Equipment[]
+  Programs    WorkOrderPrograms[]
+  Forms       WorkOrderForms[]
+}
+
+model Equipment {
+  id                Int       @id @default(autoincrement())
+  site_id           Int
+  equipment_type_id Int
+  /// The sticker the vendor puts on the unit. Unique per site.
+  barcode           String    @db.VarChar(50)
+
+  make              String?   @db.VarChar(100)
+  model             String?   @db.VarChar(100)
+  serial_number     String?   @db.VarChar(100)
+  tonnage           Decimal?  @db.Decimal(6, 2)
+  manufacture_year  Int?
+  location          String?   @db.VarChar(200)   // "Roof, northeast corner"
+  /// Everything else a form records about the unit itself (filter size,
+  /// refrigerant type…), as JSON. Carries forward to the next round.
+  attributes        String?   @db.NVarChar(Max)
+
+  /// active | removed
+  status            String    @default("active") @db.VarChar(20)
+  removed_at        DateTime?
+  removed_reason    String?   @db.VarChar(300)
+
+  created_at        DateTime  @default(now())
+  found_on_program_work_order_id Int?
+  created_by        Int?      // employee id
+  created_by_vendor_user_id Int?
+
+  Site              Sites              @relation(fields: [site_id], references: [id], onUpdate: NoAction)
+  EquipmentType     EquipmentTypes     @relation(fields: [equipment_type_id], references: [id], onUpdate: NoAction)
+  FoundOn           ProgramWorkOrders? @relation("EquipmentFoundOn", fields: [found_on_program_work_order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Records           EquipmentRecords[]
+
+  @@unique([site_id, barcode])
+  @@index([site_id, equipment_type_id, status])
+}
+
+model WorkOrderForms {
+  id                Int       @id @default(autoincrement())
+  name              String    @db.VarChar(100)   // "IVX HVAC Assessment and PM"
+  equipment_type_id Int
+  /// A filled-in form is never edited in place: a change makes a new version.
+  version           Int       @default(1)
+  /// sections → fields. See services/programs/forms.js.
+  definition        String    @db.NVarChar(Max)
+  created_at        DateTime  @default(now())
+  created_by        Int?
+
+  EquipmentType     EquipmentTypes      @relation(fields: [equipment_type_id], references: [id], onUpdate: NoAction)
+  Programs          WorkOrderPrograms[]
+  Records           EquipmentRecords[]
+
+  @@unique([name, version])
+}
+
+/// One unit on one work order.
+model EquipmentRecords {
+  id                    Int       @id @default(autoincrement())
+  program_work_order_id Int
+  equipment_id          Int
+  form_id               Int
+  /// The visit's answers, as JSON. Answers about the unit live on Equipment.
+  answers               String    @db.NVarChar(Max) @default("{}")
+  /// open | complete | removed. The work order closes only when none are open.
+  status                String    @default("open") @db.VarChar(20)
+  removed_reason        String?   @db.VarChar(300)
+  completed_at          DateTime?
+
+  // Billing snapshot, set on completion. Only complete records bill.
+  rate_item_id          Int?
+  client_rate           Decimal?  @db.Decimal(19, 4)
+  vendor_rate           Decimal?  @db.Decimal(19, 4)
+
+  updated_at            DateTime  @default(now()) @updatedAt
+  updated_by            Int?
+  updated_by_vendor_user_id Int?
+
+  ProgramWorkOrder      ProgramWorkOrders @relation(fields: [program_work_order_id], references: [id], onUpdate: NoAction)
+  Equipment             Equipment         @relation(fields: [equipment_id], references: [id], onUpdate: NoAction)
+  Form                  WorkOrderForms    @relation(fields: [form_id], references: [id], onUpdate: NoAction)
+  RateItem              RateItems?        @relation(fields: [rate_item_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Photos                EquipmentRecordPhotos[]
+
+  @@unique([program_work_order_id, equipment_id])
+  @@index([equipment_id])
+}
+
+model EquipmentRecordPhotos {
+  id                 Int       @id @default(autoincrement())
+  record_id          Int
+  /// The form's photo field key ("before", "name_plate").
+  slot               String    @db.VarChar(50)
+  blob_url           String    @db.VarChar(500)
+  file_name          String    @db.VarChar(255)
+  content_type       String?   @db.VarChar(100)
+  created_at         DateTime  @default(now())
+  uploaded_by        Int?
+  uploaded_by_vendor_user_id Int?
+
+  Record             EquipmentRecords @relation(fields: [record_id], references: [id], onUpdate: NoAction)
+
+  @@index([record_id, slot])
+}

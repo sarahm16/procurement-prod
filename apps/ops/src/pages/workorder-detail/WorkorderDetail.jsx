@@ -15,6 +15,7 @@ import FieldActivityTab from "./tabs/FieldActivityTab/FieldActivityTab";
 import AttachmentsTab from "./tabs/AttachmentsTab/AttachmentsTab";
 import PhaseActions from "./PhaseActions";
 import AccountingTab from "./tabs/AccountingTab/AccountingTab";
+import WorkOrderProgramTab from "../../components/ProgramWorkOrders/WorkOrderProgramTab";
 
 // Local Functions
 import { useWorkOrderStatuses } from "../../*/hooks/useWorkOrderStatuses";
@@ -106,7 +107,14 @@ function WorkOrderDetailLayout({ id }) {
           label: "Details",
           content: <WorkOrderDetailsTab />,
         },
-
+        ...(details.program_id
+          ? [
+              {
+                label: "Program",
+                content: <WorkOrderProgramTab workOrderId={Number(id)} />,
+              },
+            ]
+          : []),
         {
           label: "Attachments",
           content: <AttachmentsTab />,

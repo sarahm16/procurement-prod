@@ -1,9 +1,10 @@
-// services/pandadoc/sendMsa.js
+// services/pandadoc/send/sendWorkOrderMsa.js
 import axios from "axios";
 import { getValidUserToken } from "../tokens/getValidUserToken.js";
 import { pollUntilDraft } from "../pollUntilDraft.js";
 import prisma from "../../../db.js";
 import { logActivities } from "../../../utils/logActivity.js";
+import { programPricingTable } from "../../programs/programWorkOrders.js";
 
 const PANDADOC_BASE = "https://api.pandadoc.com/public/v1";
 
@@ -17,12 +18,16 @@ const createToken = (name, value) => ({ name, value });
  * @param vendor   - the vendor (raw, with Contacts) assigned to the work order
  * @param workorder- the work order (with Site -> Client)
  * @param services - the work order's services (with Service relation for names)
+ * @param options.program - for a program work order (PM, hourly…), the terms
+ *   from programMsaTerms(): the pricing table lists each line at the vendor's
+ *   rate (quantity 0, since the count comes later) and the program's template
+ *   is used.
  */
 export async function sendWorkOrderMsa(
   vendor,
   workorder,
   services,
-  { user_id } = {},
+  { user_id, program = null } = {},
 ) {
   const token = await getValidUserToken(user_id);
 
@@ -58,7 +63,10 @@ export async function sendWorkOrderMsa(
     createToken("WorkOrderNumber", workorder?.work_order_number || "N/A"),
   ];
 
-  const pricing_tables = [
+  const siteLine = `${site?.Client?.client || ""} - ${site?.store || ""} - ${site?.mailing_address || ""}, ${site?.mailing_city || ""}, ${site?.mailing_state || ""} ${site?.mailing_zipcode || ""}`;
+  const pricing_tables = program
+    ? programPricingTable(program, siteLine)
+    : [
     {
       name: "Pricing Table 1",
       data_merge: true,
@@ -87,6 +95,7 @@ export async function sendWorkOrderMsa(
     },
   ];
 
+  const templateId = program?.template_id || process.env.PANDADOC_WORKORDER_MSA_ID;
   const authHeader = { Authorization: `Bearer ${token}` };
 
   // 1. Create the document from the MSA template
@@ -94,9 +103,12 @@ export async function sendWorkOrderMsa(
     `${PANDADOC_BASE}/documents`,
     {
       name: `Work Order MSA - ${vendor.company}`,
-      template_uuid: process.env.PANDADOC_WORKORDER_MSA_ID,
+      template_uuid: templateId,
       recipients: [{ email: primaryContact.email, role: "Subcontractor" }],
       tokens,
+      // Program work orders fill the template's "Pricing Table 1". Standard
+      // ones still don't send theirs (they never have); see CHANGES.md.
+      ...(program && { pricing_tables }),
     },
     { headers: authHeader },
   );
@@ -131,7 +143,9 @@ export async function sendWorkOrderMsa(
         entityTypeId: WORK_ORDER_ENTITY_TYPE_ID,
         entityId: workorder.id,
         userId: user_id,
-        action: `Sent work order MSA to ${vendor.company}`,
+        action: program
+          ? `Sent work order MSA to ${vendor.company}: ${program.lines.map((l) => `${l.label} $${Number(l.vendor_rate).toFixed(2)}/${l.unit}`).join(", ")}`
+          : `Sent work order MSA to ${vendor.company}`,
       },
       {
         entityTypeId: VENDOR_ENTITY_TYPE_ID,

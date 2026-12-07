@@ -1,0 +1,168 @@
+{
+  "name": "MetroNet HVAC Assessment",
+  "equipment_type": "HVAC Unit",
+  "definition": {
+    "sections": [
+      {
+        "title": "Unit details",
+        "fields": [
+          {
+            "key": "make",
+            "label": "Make",
+            "type": "text",
+            "on": "equipment"
+          },
+          {
+            "key": "model",
+            "label": "Model",
+            "type": "text",
+            "on": "equipment"
+          },
+          {
+            "key": "serial_number",
+            "label": "Serial number",
+            "type": "text",
+            "on": "equipment"
+          },
+          {
+            "key": "tonnage",
+            "label": "Tonnage",
+            "type": "number",
+            "unit": "tons",
+            "min": 0,
+            "max": 100,
+            "on": "equipment"
+          },
+          {
+            "key": "age_years",
+            "label": "Age",
+            "type": "number",
+            "unit": "years",
+            "min": 0,
+            "max": 100,
+            "on": "equipment"
+          },
+          {
+            "key": "manufacture_date",
+            "label": "Manufacture date",
+            "type": "text",
+            "on": "equipment",
+            "required": false,
+            "help": "As printed on the name plate"
+          },
+          {
+            "key": "filter_size",
+            "label": "Filter size",
+            "type": "text",
+            "on": "equipment"
+          },
+          {
+            "key": "number_of_filters",
+            "label": "Number of filters",
+            "type": "number",
+            "min": 0,
+            "max": 50,
+            "on": "equipment"
+          },
+          {
+            "key": "belt_info",
+            "label": "Belt info",
+            "type": "text",
+            "on": "equipment"
+          }
+        ]
+      },
+      {
+        "title": "Assessment",
+        "fields": [
+          {
+            "key": "condition",
+            "label": "Condition",
+            "type": "choice",
+            "options": [
+              {
+                "value": "Good",
+                "help": "Replacement likely 3+ years out"
+              },
+              {
+                "value": "Fair",
+                "help": "Replacement likely in 2–3 years"
+              },
+              {
+                "value": "Poor",
+                "help": "Replacement likely in 0–2 years"
+              }
+            ]
+          },
+          {
+            "key": "temp_in",
+            "label": "Temp in",
+            "type": "number",
+            "unit": "°F",
+            "required": false
+          },
+          {
+            "key": "temp_out",
+            "label": "Temp out",
+            "type": "number",
+            "unit": "°F",
+            "required": false
+          },
+          {
+            "key": "startup_test",
+            "label": "Startup test results",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "key": "scheduling_notes",
+            "label": "PM scheduling notes",
+            "type": "textarea",
+            "required": false
+          },
+          {
+            "key": "verify_test",
+            "label": "Verify test completed",
+            "type": "check"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "textarea",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "Photos",
+        "fields": [
+          {
+            "key": "name_plate",
+            "label": "Name plate",
+            "type": "photo"
+          },
+          {
+            "key": "wide_shot",
+            "label": "Wide shot",
+            "type": "photo"
+          },
+          {
+            "key": "condition_photo",
+            "label": "Condition",
+            "type": "photo"
+          },
+          {
+            "key": "filter_size_photo",
+            "label": "Filter size",
+            "type": "photo"
+          },
+          {
+            "key": "belts",
+            "label": "Belts",
+            "type": "photo"
+          }
+        ]
+      }
+    ]
+  }
+}

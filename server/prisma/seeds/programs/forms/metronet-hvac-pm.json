@@ -1,0 +1,69 @@
+{
+  "name": "MetroNet HVAC PM",
+  "equipment_type": "HVAC Unit",
+  "definition": {
+    "sections": [
+      {
+        "title": "Checklist",
+        "fields": [
+          {
+            "key": "clean_unit",
+            "label": "Clean the unit",
+            "type": "check"
+          },
+          {
+            "key": "change_filters",
+            "label": "Change filters",
+            "type": "check"
+          },
+          {
+            "key": "inspect_belts",
+            "label": "Inspect belts",
+            "type": "check"
+          },
+          {
+            "key": "check_electrical",
+            "label": "Check electrical connections",
+            "type": "check"
+          },
+          {
+            "key": "drain_pans",
+            "label": "Check drain pans",
+            "type": "check"
+          },
+          {
+            "key": "coils",
+            "label": "Inspect coils",
+            "type": "check"
+          },
+          {
+            "key": "refrigerant_levels",
+            "label": "Check refrigerant levels",
+            "type": "check"
+          },
+          {
+            "key": "notes",
+            "label": "Notes",
+            "type": "textarea",
+            "required": false
+          }
+        ]
+      },
+      {
+        "title": "Photos",
+        "fields": [
+          {
+            "key": "before",
+            "label": "Before",
+            "type": "photo"
+          },
+          {
+            "key": "after",
+            "label": "After",
+            "type": "photo"
+          }
+        ]
+      }
+    ]
+  }
+}

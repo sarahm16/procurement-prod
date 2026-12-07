@@ -22,6 +22,8 @@ model Sites {
   Contacts         SiteContacts[]
   WorkOrders       WorkOrders[]
   PortalUsers      ClientUserSites[]
+  Equipment          Equipment[]
+  RateSitePrices     RateItemSitePrices[]
 
   Client           Clients           @relation(fields: [client_id], references: [id], onUpdate: NoAction, map: "FK__Sites__client_id__40F9A68C")
   Company          Companies?        @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "FK__Sites__company_i__41EDCAC5")

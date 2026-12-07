@@ -32,6 +32,7 @@ model Trades {
   sarlaccId         Int?
   VendorTrades      VendorTrades[]
   WorkOrderServices WorkOrderServices[]
+  RateItems         RateItems[]
 }
 
 model Softwares {

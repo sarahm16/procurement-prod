@@ -21,6 +21,8 @@ import { useTrades } from "../../*/hooks/useTrades";
 import { workOrderTypes } from "../../*/constants/workorderTypes";
 import { workOrderPriorityConfig } from "../../*/constants/workOrderPriorityConfig";
 
+import ProgramPicker from "../../components/ProgramWorkOrders/ProgramPicker";
+
 const priorities = Object.keys(workOrderPriorityConfig);
 
 const emptyService = () => ({
@@ -68,6 +70,7 @@ const seedForm = (p) => ({
   software_id: p?.software_id ?? "",
   priority: p?.priority ?? "Normal",
   scope_of_work: "",
+  program_id: p?.program_id,
 });
 
 function CreateWorkorderForm({
@@ -96,6 +99,8 @@ function CreateWorkorderForm({
   const [roleAssignments, setRoleAssignments] = useState({});
 
   const isChild = Boolean(parent);
+
+  const isProgram = Boolean(form.program_id);
 
   useEffect(() => {
     Promise.all([
@@ -191,7 +196,8 @@ function CreateWorkorderForm({
   const canSubmit = useMemo(() => {
     if (!form.site_id || !form.type) return false;
     if (!isChild && !form.client_id) return false;
-    if (!services.some((s) => s.service_id)) return false;
+    if (!isProgram && !services.some((s) => s.service_id)) return false;
+
     return true;
   }, [form, services, isChild]);
 
@@ -353,6 +359,17 @@ function CreateWorkorderForm({
               </MenuItem>
             ))}
           </TextField>
+          <ProgramPicker
+            siteId={form.site_id}
+            value={form.program_id}
+            onChange={(p) =>
+              setForm((f) => ({
+                ...f,
+                program_id: p?.id ?? "",
+                scope_of_work: f.scope_of_work || p?.scope_of_work || "",
+              }))
+            }
+          />
         </>
       )}
 
@@ -461,114 +478,124 @@ function CreateWorkorderForm({
 
       {/* Services. Which price leads depends on what's being created: the
           client price lives on the parent, the vendor price on each child. */}
-      <Box>
-        <Box
-          sx={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            mb: 1,
-          }}
-        >
-          <Typography
+
+      {isProgram ? (
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>
+          Pricing comes from the program: the client's rates for this site, and
+          the vendor's rates entered on the work order.
+        </Typography>
+      ) : (
+        <Box>
+          <Box
             sx={{
-              fontSize: "0.72rem",
-              fontWeight: 600,
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-              color: "text.secondary",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              mb: 1,
             }}
           >
-            Services
-          </Typography>
-          <Button
-            size="small"
-            startIcon={<AddIcon sx={{ fontSize: 16 }} />}
-            onClick={addService}
+            <Typography
+              sx={{
+                fontSize: "0.72rem",
+                fontWeight: 600,
+                letterSpacing: "0.06em",
+                textTransform: "uppercase",
+                color: "text.secondary",
+              }}
+            >
+              Services
+            </Typography>
+            <Button
+              size="small"
+              startIcon={<AddIcon sx={{ fontSize: 16 }} />}
+              onClick={addService}
+            >
+              Add service
+            </Button>
+          </Box>
+
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
+            {services.map((s) => {
+              const primary = isChild
+                ? { field: "vendor_price", label: "Vendor $" }
+                : { field: "client_price", label: "Client $" };
+              const secondary = isChild
+                ? { field: "client_price", label: "Client $" }
+                : { field: "vendor_price", label: "Vendor $" };
+
+              return (
+                <Box
+                  key={s.key}
+                  sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}
+                >
+                  <TextField
+                    select
+                    label="Service"
+                    size="small"
+                    value={s.service_id}
+                    onChange={(e) =>
+                      updateService(s.key, "service_id", e.target.value)
+                    }
+                    sx={{ flex: 1.6 }}
+                  >
+                    {trades.map((t) => (
+                      <MenuItem key={t.id} value={t.id}>
+                        {t.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+
+                  <TextField
+                    label={primary.label}
+                    type="number"
+                    size="small"
+                    value={s[primary.field]}
+                    onChange={(e) =>
+                      updateService(s.key, primary.field, e.target.value)
+                    }
+                    sx={{ flex: 1 }}
+                  />
+
+                  <TextField
+                    label={secondary.label}
+                    type="number"
+                    size="small"
+                    value={s[secondary.field]}
+                    onChange={(e) =>
+                      updateService(s.key, secondary.field, e.target.value)
+                    }
+                    sx={{
+                      flex: 0.85,
+                      "& .MuiInputBase-input": { color: "text.secondary" },
+                    }}
+                  />
+
+                  <IconButton
+                    size="small"
+                    onClick={() => removeService(s.key)}
+                    disabled={services.length === 1}
+                    sx={{
+                      mt: 0.5,
+                      color: "text.disabled",
+                      "&:hover": { color: "error.main" },
+                    }}
+                  >
+                    <DeleteOutlineIcon sx={{ fontSize: 18 }} />
+                  </IconButton>
+                </Box>
+              );
+            })}
+          </Box>
+
+          <Typography
+            sx={{ fontSize: "0.68rem", color: "text.disabled", mt: 1 }}
           >
-            Add service
-          </Button>
+            {isChild
+              ? "Vendor price is what this vendor charges for their portion. The client price usually stays on the parent."
+              : "Both are optional and can be added later. If this becomes a parent, the total client price stays here."}
+          </Typography>
         </Box>
-
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-          {services.map((s) => {
-            const primary = isChild
-              ? { field: "vendor_price", label: "Vendor $" }
-              : { field: "client_price", label: "Client $" };
-            const secondary = isChild
-              ? { field: "client_price", label: "Client $" }
-              : { field: "vendor_price", label: "Vendor $" };
-
-            return (
-              <Box
-                key={s.key}
-                sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}
-              >
-                <TextField
-                  select
-                  label="Service"
-                  size="small"
-                  value={s.service_id}
-                  onChange={(e) =>
-                    updateService(s.key, "service_id", e.target.value)
-                  }
-                  sx={{ flex: 1.6 }}
-                >
-                  {trades.map((t) => (
-                    <MenuItem key={t.id} value={t.id}>
-                      {t.name}
-                    </MenuItem>
-                  ))}
-                </TextField>
-
-                <TextField
-                  label={primary.label}
-                  type="number"
-                  size="small"
-                  value={s[primary.field]}
-                  onChange={(e) =>
-                    updateService(s.key, primary.field, e.target.value)
-                  }
-                  sx={{ flex: 1 }}
-                />
-
-                <TextField
-                  label={secondary.label}
-                  type="number"
-                  size="small"
-                  value={s[secondary.field]}
-                  onChange={(e) =>
-                    updateService(s.key, secondary.field, e.target.value)
-                  }
-                  sx={{
-                    flex: 0.85,
-                    "& .MuiInputBase-input": { color: "text.secondary" },
-                  }}
-                />
-
-                <IconButton
-                  size="small"
-                  onClick={() => removeService(s.key)}
-                  disabled={services.length === 1}
-                  sx={{
-                    mt: 0.5,
-                    color: "text.disabled",
-                    "&:hover": { color: "error.main" },
-                  }}
-                >
-                  <DeleteOutlineIcon sx={{ fontSize: 18 }} />
-                </IconButton>
-              </Box>
-            );
-          })}
-        </Box>
-
-        <Typography sx={{ fontSize: "0.68rem", color: "text.disabled", mt: 1 }}>
-          {isChild
-            ? "Vendor price is what this vendor charges for their portion. The client price usually stays on the parent."
-            : "Both are optional and can be added later. If this becomes a parent, the total client price stays here."}
-        </Typography>
-      </Box>
+      )}
 
       <Divider />
 

@@ -34,6 +34,11 @@ import {
   moveBackToOps,
   moveToFinance,
 } from "../services/workOrderPhase.js";
+import {
+  attachProgram,
+  checkProgramFor,
+  ProgramWorkOrderError,
+} from "../services/programs/programWorkOrders.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -189,6 +194,7 @@ const serializeWorkorderById = (workorder, notes, activityLog) => {
     mobilization_fees: (workorder?.MobilizationFees ?? []).map(
       serializeMobilizationFee,
     ),
+    program_id: workorder.Program?.program_id ?? null,
   };
 };
 
@@ -277,6 +283,7 @@ export default function workordersRouter(prisma) {
       external_id,
       software_id,
       scope_of_work,
+      program_id,
     } = req.body;
 
     if (!site_id || !type) {
@@ -321,6 +328,24 @@ export default function workordersRouter(prisma) {
       }
     }
 
+    let program = null;
+    if (program_id) {
+      if (parent)
+        return res
+          .status(400)
+          .json({ error: "A program work order can't be a child work order" });
+      try {
+        program = await checkProgramFor(prisma, {
+          programId: Number(program_id),
+          siteId: Number(site_id),
+        });
+      } catch (e) {
+        if (e instanceof ProgramWorkOrderError)
+          return res.status(e.status).json({ error: e.message });
+        throw e;
+      }
+    }
+
     const createWorkOrder = async () => {
       for (let attempt = 0; attempt < 5; attempt++) {
         const work_order_number = `NFC-${generateRandomSixDigit()}`;
@@ -338,7 +363,8 @@ export default function workordersRouter(prisma) {
                 entityTypeId: entity_type_id,
                 entityId: parent.id,
                 userId: user_id,
-                action: "Removed the vendor: the work now runs on child work orders",
+                action:
+                  "Removed the vendor: the work now runs on child work orders",
               });
             }
 
@@ -358,6 +384,8 @@ export default function workordersRouter(prisma) {
                 scope_of_work,
               },
             });
+            if (program)
+              await attachProgram(tx, { workOrder: workorder, program });
 
             if (services.length > 0) {
               await tx.workOrderServices.createMany({
@@ -688,6 +716,7 @@ export default function workordersRouter(prisma) {
                 PaidBy: { select: { id: true, name: true } },
               },
             },
+            Program: { select: { program_id: true } },
           },
         }),
         prisma.notes.findMany({
@@ -797,8 +826,14 @@ export default function workordersRouter(prisma) {
           changesFor(Object.entries(data), {
             external_id: "external ID",
             status_id: { label: "status", show: () => workorder.Status?.name },
-            vendor_id: { label: "vendor", show: () => workorder.Vendor?.company },
-            software_id: { label: "platform", show: () => workorder.Software?.name },
+            vendor_id: {
+              label: "vendor",
+              show: () => workorder.Vendor?.company,
+            },
+            software_id: {
+              label: "platform",
+              show: () => workorder.Software?.name,
+            },
             start_date: { label: "start date", show: dateText },
             due_date: { label: "due date", show: dateText },
             scope_of_work: { label: "scope of work", long: true },
