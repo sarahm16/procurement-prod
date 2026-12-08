@@ -1,7 +1,9 @@
 // components/ProgramWorkOrders/StartRoundDialog.jsx
 //
 // "Start a round": one work order per site for each program picked, in one
-// go. Shows exactly what will be created (site, vendor, units on file)
+// go. Shows exactly what will be created (site, units on file) before
+// anything is. Work orders start without a vendor: the next round may not
+// be the same vendor, so each one is assigned and priced on its own.
 // before anything is.
 //
 //   const [roundOpen, setRoundOpen] = useState(false);
@@ -255,7 +257,6 @@ export default function StartRoundDialog({ open, onClose, onCreated }) {
             <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
               <Chip color="primary" label={`${s.work_orders} work orders`} />
               {s.skipped > 0 && <Chip label={`${s.skipped} skipped`} />}
-              {s.no_vendor > 0 && <Chip color="warning" label={`${s.no_vendor} without a vendor`} />}
               {s.no_units > 0 && <Chip variant="outlined" label={`${s.no_units} with no units on file`} />}
             </Stack>
             {s.no_lines.length > 0 && (
@@ -263,18 +264,15 @@ export default function StartRoundDialog({ open, onClose, onCreated }) {
                 {s.no_lines.join(", ")} {s.no_lines.length === 1 ? "has" : "have"} no lines yet, so there'd be nothing to bill. Add its lines before starting the round.
               </Alert>
             )}
-            {s.no_vendor > 0 && (
-              <Alert severity="warning">
-                For these, no single vendor has rates at the site. They'll be created without a vendor; assign one on each work order.
-              </Alert>
-            )}
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
+              Each work order starts without a vendor. Assign one and enter their rates on the work order.
+            </Typography>
             <Paper variant="outlined" sx={{ maxHeight: 380, overflow: "auto" }}>
               <Table size="small" stickyHeader>
                 <TableHead>
                   <TableRow>
                     <TableCell>Site</TableCell>
                     {form.programIds.length > 1 && <TableCell>Program</TableCell>}
-                    <TableCell>Vendor</TableCell>
                     <TableCell align="right">Units on file</TableCell>
                   </TableRow>
                 </TableHead>
@@ -290,7 +288,6 @@ export default function StartRoundDialog({ open, onClose, onCreated }) {
                         </Typography>
                       </TableCell>
                       {form.programIds.length > 1 && <TableCell>{r.program}</TableCell>}
-                      <TableCell>{r.vendor ?? <Box component="span" sx={{ color: "warning.main" }}>None yet</Box>}</TableCell>
                       <TableCell align="right">{r.units == null ? "—" : r.units}</TableCell>
                     </TableRow>
                   ))}
@@ -304,7 +301,6 @@ export default function StartRoundDialog({ open, onClose, onCreated }) {
           <Stack spacing={1.5}>
             <Alert severity="success">
               Created {result.created.length} work orders in {result.round.name}.
-              {result.no_vendor ? ` ${result.no_vendor} still need a vendor.` : ""}
             </Alert>
             <Typography variant="body2" sx={{ color: "text.secondary" }}>
               They're on the work order list with the round's due date. Each one lists the units on file at its site.

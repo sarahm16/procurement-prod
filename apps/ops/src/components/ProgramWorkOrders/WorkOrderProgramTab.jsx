@@ -3,7 +3,10 @@
 // The Program tab on a program work order: what it bills (quantity × rate,
 // client and vendor), the hours ops logs, and the units at the site.
 //
-//   { label: "Program", content: <WorkOrderProgramTab workOrderId={workorder.id} /> }
+//   { label: "Program", content: <WorkOrderProgramTab workOrderId={Number(id)} vendorId={details.vendor_id} /> }
+//
+// The Rates section here is the same one as on the Scope & Pricing card
+// (ProgramRates.jsx); saving in either updates the other.
 //
 // Show the tab only when the work order has a program (workorder.program_id
 // from the detail route; see CHANGES.md).
@@ -13,13 +16,11 @@ import {
   Alert,
   Box,
   Button,
-  Checkbox,
   Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
-  FormControlLabel,
   IconButton,
   InputAdornment,
   LinearProgress,
@@ -48,6 +49,7 @@ import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import PhotoCameraOutlinedIcon from "@mui/icons-material/PhotoCameraOutlined";
 import useAuthenticatedUser from "../../*/hooks/useAuthenticatedUser";
+import { ProgramRatesTable, ratesSubtitle, useProgramChanges } from "./ProgramRates";
 import { UNIT_STATUS, apiError, entryQty, fmtDay, money, qty, todayIso } from "./pwoUtils";
 
 function Section({ title, subtitle, action, children }) {
@@ -607,171 +609,9 @@ function Units({ data, onChange, user }) {
   );
 }
 
-/* ── Rates ───────────────────────────────────────────────────────────── */
-
-const FROM = { site: "this site", default: "default", all: "all sites" };
-
-function Rates({ data, onChange, user }) {
-  const items = data.rate_items.filter((i) => i.active);
-  const saved = useMemo(() => Object.fromEntries(items.map((i) => [i.id, i.vendor_rate == null ? "" : String(i.vendor_rate)])), [data]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [draft, setDraft] = useState(saved);
-  const [allSites, setAllSites] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  useEffect(() => setDraft(saved), [saved]);
-
-  const parse = (t) => {
-    const v = String(t ?? "").replace(/[$,\s]/g, "");
-    if (v === "") return null;
-    const n = Number(v);
-    return Number.isFinite(n) && n >= 0 ? n : NaN;
-  };
-  const changed = items.filter((i) => (draft[i.id] ?? "") !== (saved[i.id] ?? ""));
-  const bad = items.some((i) => Number.isNaN(parse(draft[i.id])));
-  const missingClient = items.filter((i) => i.client_rate == null);
-  const missingVendor = items.filter((i) => i.vendor_rate == null);
-  const editable = !data.locked && data.vendor_id;
-
-  const save = async () => {
-    setSaving(true);
-    setError("");
-    try {
-      const { data: out } = await axios.put(`/api/program-work-orders/${data.work_order_id}/vendor-rates`, {
-        rates: (allSites ? items : changed).map((i) => ({ rate_item_id: i.id, vendor_rate: parse(draft[i.id]) })),
-        all_sites: allSites,
-        user_id: user?.id,
-      });
-      onChange(out);
-      setAllSites(false);
-    } catch (e) {
-      setError(apiError(e, "Couldn't save the rates"));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Section
-      title="Rates"
-      subtitle={
-        data.vendor
-          ? `What the client pays and what ${data.vendor} is paid, per line, at this site. The vendor agrees to these before going out; they go on the work order MSA.`
-          : "What the client pays per line at this site. Assign a vendor to the work order to enter what they're paid."
-      }
-    >
-      {error && (
-        <Alert severity="error" sx={{ mb: 1.5 }} onClose={() => setError("")}>
-          {error}
-        </Alert>
-      )}
-      {missingClient.length > 0 && (
-        <Alert severity="warning" sx={{ mb: 1.5 }}>
-          No client rate at this site for {missingClient.map((i) => i.label).join(", ")}.
-        </Alert>
-      )}
-      <Box sx={{ overflowX: "auto" }}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Line</TableCell>
-              <TableCell align="right">Client rate</TableCell>
-              <TableCell align="right" sx={{ width: 220 }}>
-                {data.vendor ? `${data.vendor} rate` : "Vendor rate"}
-              </TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {items.map((i) => (
-              <TableRow key={i.id}>
-                <TableCell>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {i.label}
-                  </Typography>
-                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                    per {i.unit}
-                  </Typography>
-                </TableCell>
-                <TableCell align="right">
-                  {i.client_rate == null ? (
-                    <Typography variant="body2" sx={{ color: "warning.main" }}>
-                      Not set
-                    </Typography>
-                  ) : (
-                    <>
-                      {money(i.client_rate)}
-                      <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }}>
-                        {FROM[i.client_from]}
-                      </Typography>
-                    </>
-                  )}
-                </TableCell>
-                <TableCell align="right">
-                  {editable ? (
-                    <TextField
-                      size="small"
-                      value={draft[i.id] ?? ""}
-                      onChange={(e) => setDraft((d) => ({ ...d, [i.id]: e.target.value }))}
-                      placeholder="Not set"
-                      error={Number.isNaN(parse(draft[i.id]))}
-                      helperText={i.vendor_from && (draft[i.id] ?? "") === (saved[i.id] ?? "") ? `Set for ${FROM[i.vendor_from]}` : " "}
-                      FormHelperTextProps={{ sx: { textAlign: "right", mr: 0 } }}
-                      InputProps={{
-                        startAdornment: <InputAdornment position="start">$</InputAdornment>,
-                        endAdornment: <InputAdornment position="end">/{i.unit}</InputAdornment>,
-                      }}
-                      inputProps={{ inputMode: "decimal", "aria-label": `${i.label} vendor rate`, style: { textAlign: "right" } }}
-                      sx={{ width: 200 }}
-                    />
-                  ) : i.vendor_rate == null ? (
-                    <Typography variant="body2" sx={{ color: data.vendor ? "warning.main" : "text.secondary" }}>
-                      {data.vendor ? "Not set" : "—"}
-                    </Typography>
-                  ) : (
-                    <>
-                      {money(i.vendor_rate)}
-                      <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }}>
-                        {FROM[i.vendor_from]}
-                      </Typography>
-                    </>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </Box>
-      {editable && (
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ mt: 1.5 }}>
-          <Typography variant="body2" sx={{ color: missingVendor.length ? "warning.main" : "text.secondary", flex: 1 }}>
-            {missingVendor.length
-              ? `The MSA can't go out until every line has a vendor rate (${missingVendor.length} to go).`
-              : "Every line has a vendor rate."}
-          </Typography>
-          {(changed.length > 0 || allSites) && (
-            <>
-              <Tooltip title={`Saves these as ${data.vendor}'s rates at every site in this program, instead of just this one`}>
-                <FormControlLabel
-                  control={<Checkbox size="small" checked={allSites} onChange={(e) => setAllSites(e.target.checked)} />}
-                  label={<Typography variant="body2">Use at all their sites</Typography>}
-                />
-              </Tooltip>
-              <Button size="small" onClick={() => { setDraft(saved); setAllSites(false); }} disabled={saving}>
-                Cancel
-              </Button>
-              <Button size="small" variant="contained" onClick={save} disabled={saving || bad}>
-                {saving ? "Saving…" : "Save rates"}
-              </Button>
-            </>
-          )}
-        </Stack>
-      )}
-    </Section>
-  );
-}
-
 /* ── The tab ─────────────────────────────────────────────────────────── */
 
-export default function WorkOrderProgramTab({ workOrderId }) {
+export default function WorkOrderProgramTab({ workOrderId, vendorId }) {
   const { user } = useAuthenticatedUser();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
@@ -786,9 +626,11 @@ export default function WorkOrderProgramTab({ workOrderId }) {
     }
   }, [workOrderId]);
 
+  // Reload when the vendor changes: rates are per vendor on this work order.
   useEffect(() => {
     if (workOrderId) load();
-  }, [workOrderId, load]);
+  }, [workOrderId, vendorId, load]);
+  useProgramChanges(workOrderId, setData);
 
   if (error && !data) {
     return (
@@ -814,7 +656,9 @@ export default function WorkOrderProgramTab({ workOrderId }) {
           This work order is in finance, so its hours, units and lines are locked. Send it back to ops to change them.
         </Alert>
       )}
-      <Rates data={data} onChange={setData} user={user} />
+      <Section title="Rates" subtitle={ratesSubtitle(data)}>
+        <ProgramRatesTable data={data} onChange={setData} />
+      </Section>
       <Billing data={data} />
       <Hours data={data} onChange={setData} user={user} />
       {data.program.uses_equipment && <Units data={data} onChange={setData} user={user} />}

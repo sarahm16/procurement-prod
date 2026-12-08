@@ -2,6 +2,7 @@
 import { useState, useMemo, useEffect } from "react";
 import axios from "axios";
 import {
+  Alert,
   Box,
   Typography,
   TextField,
@@ -20,6 +21,11 @@ import CloseIcon from "@mui/icons-material/Close";
 import ConfirmDialog from "../../../../components/ConfirmDialog";
 import SectionCard, { subLabelSx } from "../../../../components/SectionCard";
 import RequestQuoteOutlinedIcon from "@mui/icons-material/RequestQuoteOutlined";
+import ProgramRates from "../../../../components/ProgramWorkOrders/ProgramRates";
+import {
+  useLinkedWorkOrders,
+  useWorkOrderDetails,
+} from "../../WorkOrderDetailProvider";
 
 const money = (n) =>
   n == null || n === ""
@@ -36,6 +42,15 @@ export default function ServicesPricingCard({
 }) {
   const theme = useTheme();
   const [allServices, setAllServices] = useState([]);
+
+  // A program work order is priced by its program's lines (client rate at the
+  // site, vendor rate on this work order), so those replace the services list.
+  const details = useWorkOrderDetails();
+  const { workOrderId } = useLinkedWorkOrders();
+  const isProgram = Boolean(details.program_id);
+  // Services typed in by hand. The program's own lines (written at Move to
+  // Finance) carry a rate_item_id and are already shown as the program rates.
+  const manualServices = services.filter((s) => s.rate_item_id == null);
 
   // scope edit state
   const [editingScope, setEditingScope] = useState(false);
@@ -58,11 +73,12 @@ export default function ServicesPricingCard({
   });
 
   useEffect(() => {
+    if (isProgram) return; // no services to add on a program work order
     axios
       .get("/api/trades")
       .then((res) => setAllServices(res.data))
       .catch((e) => console.error("Error fetching services:", e));
-  }, []);
+  }, [isProgram]);
 
   useEffect(() => setScopeDraft(scopeOfWork ?? ""), [scopeOfWork]);
 
@@ -98,7 +114,6 @@ export default function ServicesPricingCard({
   };
 
   const submitNewService = async () => {
-    console.log("new service to add", newService);
     if (!newService.service_id) return;
     await onAddService?.({
       service_id: Number(newService.service_id),
@@ -149,7 +164,6 @@ export default function ServicesPricingCard({
                 <IconButton
                   size="small"
                   onClick={async () => {
-                    console.log("scopeDraft", scopeDraft);
                     await onSaveScope?.({ scope_of_work: scopeDraft });
                     setEditingScope(false);
                   }}
@@ -192,64 +206,165 @@ export default function ServicesPricingCard({
           )}
         </Box>
 
-        {/* Line items */}
-        <Box sx={{ px: 2, py: 1.5 }}>
-          <Box
-            sx={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              mb: 1,
-            }}
-          >
-            <Typography sx={subLabelSx}>Services</Typography>
-            <Button
-              size="small"
-              startIcon={<AddIcon sx={{ fontSize: 16 }} />}
-              onClick={() => setAdding(true)}
-            >
-              Add
-            </Button>
+        {isProgram ? (
+          /* Program rates, in place of the services list */
+          <Box sx={{ px: 2, py: 1.5 }}>
+            <Typography sx={{ ...subLabelSx, mb: 0.5 }}>Program Rates</Typography>
+            <ProgramRates
+              workOrderId={workOrderId}
+              vendorId={details.vendor_id}
+              dense
+            />
+            {manualServices.length > 0 && (
+              <Alert severity="warning" sx={{ mt: 1.5 }}>
+                This work order also has {manualServices.length === 1 ? "a service" : `${manualServices.length} services`} added by hand (
+                {manualServices.map((s) => `${s.name} ${money(s.client_price)}`).join(", ")}). They bill on top of the program lines.
+              </Alert>
+            )}
           </Box>
-
-          {/* Column headers */}
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: "1.6fr 1fr 1fr 40px",
-              gap: 1,
-              px: 1,
-              pb: 0.5,
-            }}
-          >
-            {["Service", "Client Price", "Vendor Price", ""].map((h, i) => (
-              <Typography
-                key={i}
-                sx={{
-                  fontSize: "0.65rem",
-                  fontWeight: 600,
-                  color: "text.disabled",
-                  textTransform: "uppercase",
-                }}
+        ) : (
+          /* Line items */
+          <Box sx={{ px: 2, py: 1.5 }}>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                mb: 1,
+              }}
+            >
+              <Typography sx={subLabelSx}>Services</Typography>
+              <Button
+                size="small"
+                startIcon={<AddIcon sx={{ fontSize: 16 }} />}
+                onClick={() => setAdding(true)}
               >
-                {h}
-              </Typography>
-            ))}
-          </Box>
+                Add
+              </Button>
+            </Box>
 
-          {services.length === 0 && !adding && (
-            <Typography
-              sx={{ fontSize: "0.82rem", color: "text.disabled", py: 1, px: 1 }}
+            {/* Column headers */}
+            <Box
+              sx={{
+                display: "grid",
+                gridTemplateColumns: "1.6fr 1fr 1fr 40px",
+                gap: 1,
+                px: 1,
+                pb: 0.5,
+              }}
             >
-              No services added yet.
-            </Typography>
-          )}
+              {["Service", "Client Price", "Vendor Price", ""].map((h, i) => (
+                <Typography
+                  key={i}
+                  sx={{
+                    fontSize: "0.65rem",
+                    fontWeight: 600,
+                    color: "text.disabled",
+                    textTransform: "uppercase",
+                  }}
+                >
+                  {h}
+                </Typography>
+              ))}
+            </Box>
 
-          {services.map((s) => {
-            const isEditing = editingRow === s.id;
-            return (
+            {services.length === 0 && !adding && (
+              <Typography
+                sx={{ fontSize: "0.82rem", color: "text.disabled", py: 1, px: 1 }}
+              >
+                No services added yet.
+              </Typography>
+            )}
+
+            {services.map((s) => {
+              const isEditing = editingRow === s.id;
+              return (
+                <Box
+                  key={s.id}
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: "1.6fr 1fr 1fr 40px",
+                    gap: 1,
+                    alignItems: "center",
+                    px: 1,
+                    py: 0.75,
+                    borderTop: `1px solid ${theme.palette.divider}`,
+                  }}
+                >
+                  <Typography sx={{ fontSize: "0.85rem" }}>{s?.name}</Typography>
+
+                  {isEditing ? (
+                    <>
+                      <TextField
+                        size="small"
+                        type="number"
+                        value={rowDraft.client_price}
+                        onChange={(e) =>
+                          setRowDraft((p) => ({
+                            ...p,
+                            client_price: e.target.value,
+                          }))
+                        }
+                      />
+                      <TextField
+                        size="small"
+                        type="number"
+                        value={rowDraft.vendor_price}
+                        onChange={(e) =>
+                          setRowDraft((p) => ({
+                            ...p,
+                            vendor_price: e.target.value,
+                          }))
+                        }
+                      />
+                      <Box sx={{ display: "flex" }}>
+                        <IconButton
+                          size="small"
+                          onClick={() => saveRow(s)}
+                          sx={{ color: "success.main" }}
+                        >
+                          <CheckIcon sx={{ fontSize: 16 }} />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          onClick={() => setEditingRow(null)}
+                        >
+                          <CloseIcon sx={{ fontSize: 16 }} />
+                        </IconButton>
+                      </Box>
+                    </>
+                  ) : (
+                    <>
+                      <Typography sx={{ fontSize: "0.85rem" }}>
+                        {money(s.client_price)}
+                      </Typography>
+                      <Typography sx={{ fontSize: "0.85rem" }}>
+                        {money(s.vendor_price)}
+                      </Typography>
+                      <Box sx={{ display: "flex" }}>
+                        <IconButton size="small" onClick={() => startEditRow(s)}>
+                          <EditIcon sx={{ fontSize: 15 }} />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          onClick={() => setConfirmDelete(s)}
+                          sx={{
+                            color: "text.disabled",
+                            "&:hover": { color: "error.main" },
+                          }}
+                        >
+                          <DeleteOutlineIcon sx={{ fontSize: 16 }} />
+                        </IconButton>
+                      </Box>
+                    </>
+                  )}
+                </Box>
+              );
+            })}
+
+            {/* Add row */}
+            {adding && (
               <Box
-                key={s.id}
                 sx={{
                   display: "grid",
                   gridTemplateColumns: "1.6fr 1fr 1fr 40px",
@@ -260,176 +375,93 @@ export default function ServicesPricingCard({
                   borderTop: `1px solid ${theme.palette.divider}`,
                 }}
               >
-                <Typography sx={{ fontSize: "0.85rem" }}>{s?.name}</Typography>
-
-                {isEditing ? (
-                  <>
-                    <TextField
-                      size="small"
-                      type="number"
-                      value={rowDraft.client_price}
-                      onChange={(e) =>
-                        setRowDraft((p) => ({
-                          ...p,
-                          client_price: e.target.value,
-                        }))
-                      }
-                    />
-                    <TextField
-                      size="small"
-                      type="number"
-                      value={rowDraft.vendor_price}
-                      onChange={(e) =>
-                        setRowDraft((p) => ({
-                          ...p,
-                          vendor_price: e.target.value,
-                        }))
-                      }
-                    />
-                    <Box sx={{ display: "flex" }}>
-                      <IconButton
-                        size="small"
-                        onClick={() => saveRow(s)}
-                        sx={{ color: "success.main" }}
-                      >
-                        <CheckIcon sx={{ fontSize: 16 }} />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        onClick={() => setEditingRow(null)}
-                      >
-                        <CloseIcon sx={{ fontSize: 16 }} />
-                      </IconButton>
-                    </Box>
-                  </>
-                ) : (
-                  <>
-                    <Typography sx={{ fontSize: "0.85rem" }}>
-                      {money(s.client_price)}
-                    </Typography>
-                    <Typography sx={{ fontSize: "0.85rem" }}>
-                      {money(s.vendor_price)}
-                    </Typography>
-                    <Box sx={{ display: "flex" }}>
-                      <IconButton size="small" onClick={() => startEditRow(s)}>
-                        <EditIcon sx={{ fontSize: 15 }} />
-                      </IconButton>
-                      <IconButton
-                        size="small"
-                        onClick={() => setConfirmDelete(s)} // was onDeleteService?.(s.id)
-                        sx={{
-                          color: "text.disabled",
-                          "&:hover": { color: "error.main" },
-                        }}
-                      >
-                        <DeleteOutlineIcon sx={{ fontSize: 16 }} />
-                      </IconButton>
-                    </Box>
-                  </>
-                )}
-              </Box>
-            );
-          })}
-
-          {/* Add row */}
-          {adding && (
-            <Box
-              sx={{
-                display: "grid",
-                gridTemplateColumns: "1.6fr 1fr 1fr 40px",
-                gap: 1,
-                alignItems: "center",
-                px: 1,
-                py: 0.75,
-                borderTop: `1px solid ${theme.palette.divider}`,
-              }}
-            >
-              <TextField
-                select
-                size="small"
-                value={newService.service_id}
-                onChange={(e) =>
-                  setNewService((p) => ({ ...p, service_id: e.target.value }))
-                }
-                displayEmpty
-              >
-                <MenuItem value="" disabled>
-                  <em>Service</em>
-                </MenuItem>
-                {allServices.map((t) => (
-                  <MenuItem key={t.id} value={t.id}>
-                    {t.name}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                size="small"
-                type="number"
-                placeholder="Client $"
-                value={newService.client_price}
-                onChange={(e) =>
-                  setNewService((p) => ({ ...p, client_price: e.target.value }))
-                }
-              />
-              <TextField
-                size="small"
-                type="number"
-                placeholder="Vendor $"
-                value={newService.vendor_price}
-                onChange={(e) =>
-                  setNewService((p) => ({ ...p, vendor_price: e.target.value }))
-                }
-              />
-              <Box sx={{ display: "flex" }}>
-                <IconButton
+                <TextField
+                  select
                   size="small"
-                  onClick={submitNewService}
-                  disabled={!newService.service_id}
-                  sx={{ color: "success.main" }}
+                  value={newService.service_id}
+                  onChange={(e) =>
+                    setNewService((p) => ({ ...p, service_id: e.target.value }))
+                  }
+                  displayEmpty
                 >
-                  <CheckIcon sx={{ fontSize: 16 }} />
-                </IconButton>
-                <IconButton size="small" onClick={() => setAdding(false)}>
-                  <CloseIcon sx={{ fontSize: 16 }} />
-                </IconButton>
+                  <MenuItem value="" disabled>
+                    <em>Service</em>
+                  </MenuItem>
+                  {allServices.map((t) => (
+                    <MenuItem key={t.id} value={t.id}>
+                      {t.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  size="small"
+                  type="number"
+                  placeholder="Client $"
+                  value={newService.client_price}
+                  onChange={(e) =>
+                    setNewService((p) => ({ ...p, client_price: e.target.value }))
+                  }
+                />
+                <TextField
+                  size="small"
+                  type="number"
+                  placeholder="Vendor $"
+                  value={newService.vendor_price}
+                  onChange={(e) =>
+                    setNewService((p) => ({ ...p, vendor_price: e.target.value }))
+                  }
+                />
+                <Box sx={{ display: "flex" }}>
+                  <IconButton
+                    size="small"
+                    onClick={submitNewService}
+                    disabled={!newService.service_id}
+                    sx={{ color: "success.main" }}
+                  >
+                    <CheckIcon sx={{ fontSize: 16 }} />
+                  </IconButton>
+                  <IconButton size="small" onClick={() => setAdding(false)}>
+                    <CloseIcon sx={{ fontSize: 16 }} />
+                  </IconButton>
+                </Box>
               </Box>
-            </Box>
-          )}
+            )}
 
-          {/* Totals */}
-          {services.length > 0 && (
-            <>
-              <Divider sx={{ mt: 1 }} />
-              <Box
-                sx={{
-                  display: "grid",
-                  gridTemplateColumns: "1.6fr 1fr 1fr 40px",
-                  gap: 1,
-                  px: 1,
-                  pt: 1,
-                }}
-              >
-                <Typography sx={{ fontSize: "0.82rem", fontWeight: 700 }}>
-                  Total
-                </Typography>
-                <Typography sx={{ fontSize: "0.82rem", fontWeight: 700 }}>
-                  {money(totals.client)}
-                </Typography>
-                <Typography sx={{ fontSize: "0.82rem", fontWeight: 700 }}>
-                  {money(totals.vendor)}
-                </Typography>
-                <Box />
-              </Box>
-              <Box sx={{ px: 1, pt: 0.25 }}>
-                <Typography
-                  sx={{ fontSize: "0.72rem", color: "text.secondary" }}
+            {/* Totals */}
+            {services.length > 0 && (
+              <>
+                <Divider sx={{ mt: 1 }} />
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: "1.6fr 1fr 1fr 40px",
+                    gap: 1,
+                    px: 1,
+                    pt: 1,
+                  }}
                 >
-                  Margin: {money(totals.margin)}
-                </Typography>
-              </Box>
-            </>
-          )}
-        </Box>
+                  <Typography sx={{ fontSize: "0.82rem", fontWeight: 700 }}>
+                    Total
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.82rem", fontWeight: 700 }}>
+                    {money(totals.client)}
+                  </Typography>
+                  <Typography sx={{ fontSize: "0.82rem", fontWeight: 700 }}>
+                    {money(totals.vendor)}
+                  </Typography>
+                  <Box />
+                </Box>
+                <Box sx={{ px: 1, pt: 0.25 }}>
+                  <Typography
+                    sx={{ fontSize: "0.72rem", color: "text.secondary" }}
+                  >
+                    Margin: {money(totals.margin)}
+                  </Typography>
+                </Box>
+              </>
+            )}
+          </Box>
+        )}
       </SectionCard>
       <ConfirmDialog
         open={!!confirmDelete}
