@@ -2,6 +2,7 @@
 import axios from "axios";
 import { useEffect, useState } from "react";
 import {
+  Alert,
   Box,
   Typography,
   Button,
@@ -23,11 +24,16 @@ import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import BusinessOutlinedIcon from "@mui/icons-material/BusinessOutlined";
 
 import {
+  useLinkedWorkOrders,
   useWorkOrderDetails,
   useWorkOrderActions,
   useWorkOrderServices,
 } from "../../WorkOrderDetailProvider";
 import SectionCard from "../../../../components/SectionCard";
+import {
+  useProgramWorkOrder,
+  vendorRateProgress,
+} from "../../../../components/ProgramWorkOrders/ProgramRates";
 
 const initials = (name) =>
   (name ?? "")
@@ -41,16 +47,38 @@ function AssignedVendorCard() {
   const details = useWorkOrderDetails();
   const { updateDetails, sendMSA } = useWorkOrderActions();
   const services = useWorkOrderServices();
+  const { workOrderId } = useLinkedWorkOrders();
 
-  const sendMsaDisabled =
-    !services?.length ||
-    !services.every((s) => s.vendor_price && s.client_price);
+  // A program work order's MSA lists the program lines at the vendor's rates
+  // on this work order, so it can go once every line has one. A standard
+  // work order still needs a client and vendor price on every service.
+  const isProgram = Boolean(details?.program_id);
+  const { data: program } = useProgramWorkOrder(
+    isProgram ? workOrderId : null,
+    details?.vendor_id,
+  );
+  const rates = vendorRateProgress(program);
+
+  const sendMsaDisabled = isProgram
+    ? !rates.complete
+    : !services?.length ||
+      !services.every((s) => s.vendor_price && s.client_price);
+
+  // Why Send MSA is greyed out, shown under it.
+  const sendMsaHint = !sendMsaDisabled
+    ? null
+    : isProgram
+      ? program
+        ? `Enter ${details?.vendor?.company ?? "the vendor"}'s rates in Scope & Pricing first (${rates.set} of ${rates.total} lines set).`
+        : null // still loading
+      : "Every service needs a client and vendor price first.";
 
   const [menuAnchor, setMenuAnchor] = useState(null);
   const [vendors, setVendors] = useState([]);
   const [selectedVendor, setSelectedVendor] = useState(null);
   const [replacing, setReplacing] = useState(false);
   const [sendingMsa, setSendingMsa] = useState(false);
+  const [msaError, setMsaError] = useState("");
 
   // Local vendor object so assign/remove reflect immediately.
   const [vendor, setVendor] = useState(details?.vendor ?? null);
@@ -83,11 +111,13 @@ function AssignedVendorCard() {
     setVendor(selectedVendor);
     setSelectedVendor(null);
     setReplacing(false);
+    setMsaError("");
   };
 
   const onRemove = async () => {
     await updateDetails({ vendor_id: null });
     setVendor(null);
+    setMsaError("");
   };
 
   const startReplace = () => {
@@ -102,8 +132,12 @@ function AssignedVendorCard() {
 
   const handleSendMsa = async () => {
     setSendingMsa(true);
+    setMsaError("");
     try {
       await sendMSA();
+    } catch (err) {
+      // e.g. "This program has no MSA template set"
+      setMsaError(err.response?.data?.error ?? "Couldn't send the MSA");
     } finally {
       setSendingMsa(false);
     }
@@ -145,6 +179,8 @@ function AssignedVendorCard() {
               sx={{ fontSize: "0.85rem", color: "text.secondary", mb: 1.5 }}
             >
               Select a new vendor to replace <strong>{vendor?.company}</strong>.
+              {isProgram &&
+                " The new vendor starts with no rates on this work order."}
             </Typography>
           )}
 
@@ -332,6 +368,22 @@ function AssignedVendorCard() {
               </Button>
             )}
           </Box>
+          {!msa && sendMsaHint && (
+            <Typography
+              sx={{ fontSize: "0.75rem", color: "text.secondary", mt: 0.75 }}
+            >
+              {sendMsaHint}
+            </Typography>
+          )}
+          {msaError && (
+            <Alert
+              severity="error"
+              onClose={() => setMsaError("")}
+              sx={{ mt: 1.25, fontSize: "0.8rem" }}
+            >
+              {msaError}
+            </Alert>
+          )}
         </Box>
       )}
 

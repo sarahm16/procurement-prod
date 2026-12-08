@@ -34,9 +34,11 @@ import {
   moveBackToOps,
   moveToFinance,
 } from "../services/workOrderPhase.js";
+
 import {
   attachProgram,
   checkProgramFor,
+  programMsaTerms,
   ProgramWorkOrderError,
 } from "../services/programs/programWorkOrders.js";
 
@@ -947,6 +949,21 @@ export default function workordersRouter(prisma) {
           .json({ error: "No vendor assigned to this work order" });
       }
 
+      // in POST /:id/msa, after the "No vendor assigned" check:
+      const program = await programMsaTerms(prisma, workorder.id); // null for a standard work order
+      if (program) {
+        if (!program.template_id) {
+          return res
+            .status(400)
+            .json({ error: "This program has no MSA template set" });
+        }
+        if (program.missing.length) {
+          return res.status(400).json({
+            error: `Enter the vendor's rate for ${program.missing.join(", ")} first`,
+          });
+        }
+      }
+
       // flatten service names for the pricing table
       const services = workorder.Services.map((s) => ({
         ...s,
@@ -957,7 +974,7 @@ export default function workordersRouter(prisma) {
         workorder.Vendor,
         workorder,
         services,
-        { user_id },
+        { user_id, program },
       );
 
       res.status(201).json(record);
