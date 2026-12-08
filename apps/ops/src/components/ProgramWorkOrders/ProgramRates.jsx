@@ -51,11 +51,56 @@ export function announceProgramChange(data) {
 export function useProgramChanges(workOrderId, onData) {
   useEffect(() => {
     const handler = (e) => {
-      if (Number(e.detail?.work_order_id) === Number(workOrderId)) onData(e.detail);
+      if (Number(e.detail?.work_order_id) === Number(workOrderId))
+        onData(e.detail);
     };
     window.addEventListener(CHANGED, handler);
     return () => window.removeEventListener(CHANGED, handler);
   }, [workOrderId, onData]);
+}
+
+/**
+ * Loads GET /api/program-work-orders/:woId and keeps it current: reloads when
+ * the vendor changes (rates are per vendor on the work order) and picks up
+ * saves made anywhere else on the page. Pass a null workOrderId to skip it,
+ * e.g. on a standard work order.
+ */
+export function useProgramWorkOrder(workOrderId, vendorId) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    if (!workOrderId) return;
+    try {
+      const { data: d } = await axios.get(
+        `/api/program-work-orders/${workOrderId}`,
+      );
+      setData(d);
+      setError("");
+    } catch (e) {
+      setError(apiError(e, "Couldn't load the program rates"));
+    }
+  }, [workOrderId]);
+
+  useEffect(() => {
+    if (workOrderId) load();
+    else setData(null);
+  }, [workOrderId, vendorId, load]);
+  useProgramChanges(workOrderId, setData);
+
+  return { data, setData, error, load };
+}
+
+/** How many of the program's lines have a vendor rate on this work order. */
+export function vendorRateProgress(data) {
+  const items = (data?.rate_items ?? []).filter((i) => i.active);
+  const set = items.filter((i) => i.vendor_rate != null).length;
+  return {
+    set,
+    total: items.length,
+    complete:
+      Boolean(data?.vendor_id) && items.length > 0 && set === items.length,
+  };
 }
 
 /* ── The table ───────────────────────────────────────────────────────── */
@@ -82,13 +127,24 @@ const parse = (t) => {
 export function ProgramRatesTable({ data, onChange }) {
   const { user } = useAuthenticatedUser();
   const items = data.rate_items.filter((i) => i.active);
-  const saved = useMemo(() => Object.fromEntries(items.map((i) => [i.id, i.vendor_rate == null ? "" : String(i.vendor_rate)])), [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const saved = useMemo(
+    () =>
+      Object.fromEntries(
+        items.map((i) => [
+          i.id,
+          i.vendor_rate == null ? "" : String(i.vendor_rate),
+        ]),
+      ),
+    [data],
+  ); // eslint-disable-line react-hooks/exhaustive-deps
   const [draft, setDraft] = useState(saved);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => setDraft(saved), [saved]);
 
-  const changed = items.filter((i) => (draft[i.id] ?? "") !== (saved[i.id] ?? ""));
+  const changed = items.filter(
+    (i) => (draft[i.id] ?? "") !== (saved[i.id] ?? ""),
+  );
   const bad = items.some((i) => Number.isNaN(parse(draft[i.id])));
   const missingClient = items.filter((i) => i.client_rate == null);
   const missingVendor = items.filter((i) => i.vendor_rate == null);
@@ -98,10 +154,16 @@ export function ProgramRatesTable({ data, onChange }) {
     setSaving(true);
     setError("");
     try {
-      const { data: out } = await axios.put(`/api/program-work-orders/${data.work_order_id}/vendor-rates`, {
-        rates: changed.map((i) => ({ rate_item_id: i.id, vendor_rate: parse(draft[i.id]) })),
-        user_id: user?.id,
-      });
+      const { data: out } = await axios.put(
+        `/api/program-work-orders/${data.work_order_id}/vendor-rates`,
+        {
+          rates: changed.map((i) => ({
+            rate_item_id: i.id,
+            vendor_rate: parse(draft[i.id]),
+          })),
+          user_id: user?.id,
+        },
+      );
       onChange(out);
       announceProgramChange(out);
     } catch (e) {
@@ -120,7 +182,8 @@ export function ProgramRatesTable({ data, onChange }) {
       )}
       {missingClient.length > 0 && (
         <Alert severity="warning" sx={{ mb: 1.5 }}>
-          No client rate at this site for {missingClient.map((i) => i.label).join(", ")}.
+          No client rate at this site for{" "}
+          {missingClient.map((i) => i.label).join(", ")}.
         </Alert>
       )}
       <Box sx={{ overflowX: "auto" }}>
@@ -141,7 +204,10 @@ export function ProgramRatesTable({ data, onChange }) {
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {i.label}
                   </Typography>
-                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                  <Typography
+                    variant="caption"
+                    sx={{ color: "text.secondary" }}
+                  >
                     per {i.unit}
                   </Typography>
                 </TableCell>
@@ -153,7 +219,10 @@ export function ProgramRatesTable({ data, onChange }) {
                   ) : (
                     <>
                       {money(i.client_rate)}
-                      <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }}>
+                      <Typography
+                        variant="caption"
+                        sx={{ color: "text.secondary", display: "block" }}
+                      >
                         {FROM[i.client_from]}
                       </Typography>
                     </>
@@ -164,18 +233,35 @@ export function ProgramRatesTable({ data, onChange }) {
                     <TextField
                       size="small"
                       value={draft[i.id] ?? ""}
-                      onChange={(e) => setDraft((d) => ({ ...d, [i.id]: e.target.value }))}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, [i.id]: e.target.value }))
+                      }
                       placeholder="Not set"
                       error={Number.isNaN(parse(draft[i.id]))}
                       InputProps={{
-                        startAdornment: <InputAdornment position="start">$</InputAdornment>,
-                        endAdornment: <InputAdornment position="end">/{i.unit}</InputAdornment>,
+                        startAdornment: (
+                          <InputAdornment position="start">$</InputAdornment>
+                        ),
+                        endAdornment: (
+                          <InputAdornment position="end">
+                            /{i.unit}
+                          </InputAdornment>
+                        ),
                       }}
-                      inputProps={{ inputMode: "decimal", "aria-label": `${i.label} vendor rate`, style: { textAlign: "right" } }}
+                      inputProps={{
+                        inputMode: "decimal",
+                        "aria-label": `${i.label} vendor rate`,
+                        style: { textAlign: "right" },
+                      }}
                       sx={{ width: 200 }}
                     />
                   ) : i.vendor_rate == null ? (
-                    <Typography variant="body2" sx={{ color: data.vendor ? "warning.main" : "text.secondary" }}>
+                    <Typography
+                      variant="body2"
+                      sx={{
+                        color: data.vendor ? "warning.main" : "text.secondary",
+                      }}
+                    >
                       {data.vendor ? "Not set" : "—"}
                     </Typography>
                   ) : (
@@ -188,18 +274,38 @@ export function ProgramRatesTable({ data, onChange }) {
         </Table>
       </Box>
       {editable && (
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }} sx={{ mt: 1.5 }}>
-          <Typography variant="body2" sx={{ color: missingVendor.length ? "warning.main" : "text.secondary", flex: 1 }}>
+        <Stack
+          direction={{ xs: "column", sm: "row" }}
+          spacing={1}
+          alignItems={{ sm: "center" }}
+          sx={{ mt: 1.5 }}
+        >
+          <Typography
+            variant="body2"
+            sx={{
+              color: missingVendor.length ? "warning.main" : "text.secondary",
+              flex: 1,
+            }}
+          >
             {missingVendor.length
               ? `The MSA can't go out until every line has a vendor rate (${missingVendor.length} to go).`
               : "Every line has a vendor rate."}
           </Typography>
           {changed.length > 0 && (
             <>
-              <Button size="small" onClick={() => setDraft(saved)} disabled={saving}>
+              <Button
+                size="small"
+                onClick={() => setDraft(saved)}
+                disabled={saving}
+              >
                 Cancel
               </Button>
-              <Button size="small" variant="contained" onClick={save} disabled={saving || bad}>
+              <Button
+                size="small"
+                variant="contained"
+                onClick={save}
+                disabled={saving || bad}
+              >
                 {saving ? "Saving…" : "Save rates"}
               </Button>
             </>
@@ -218,24 +324,10 @@ export function ProgramRatesTable({ data, onChange }) {
  * card that already has its own heading (Scope & Pricing).
  */
 export default function ProgramRates({ workOrderId, vendorId, dense = false }) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    try {
-      const { data: d } = await axios.get(`/api/program-work-orders/${workOrderId}`);
-      setData(d);
-      setError("");
-    } catch (e) {
-      setError(apiError(e, "Couldn't load the program rates"));
-    }
-  }, [workOrderId]);
-
-  // Reload when the vendor changes: rates are per vendor on this work order.
-  useEffect(() => {
-    if (workOrderId) load();
-  }, [workOrderId, vendorId, load]);
-  useProgramChanges(workOrderId, setData);
+  const { data, setData, error, load } = useProgramWorkOrder(
+    workOrderId,
+    vendorId,
+  );
 
   if (error && !data) {
     return (
@@ -249,20 +341,30 @@ export default function ProgramRates({ workOrderId, vendorId, dense = false }) {
   return (
     <Box>
       {dense ? (
-        <Typography sx={{ fontSize: "0.75rem", color: "text.secondary", mb: 1 }}>
+        <Typography
+          sx={{ fontSize: "0.75rem", color: "text.secondary", mb: 1 }}
+        >
           {data.program.name}: the client's rate at this site
-          {data.vendor ? `, and ${data.vendor}'s rate on this work order. Their rates go on the work order MSA.` : ". Assign a vendor to enter their rates."}
+          {data.vendor
+            ? `, and ${data.vendor}'s rate on this work order. Their rates go on the work order MSA.`
+            : ". Assign a vendor to enter their rates."}
         </Typography>
       ) : (
         <>
-          <Typography sx={{ fontWeight: 700 }}>{data.program.name} rates</Typography>
+          <Typography sx={{ fontWeight: 700 }}>
+            {data.program.name} rates
+          </Typography>
           <Typography variant="body2" sx={{ color: "text.secondary", mb: 1.5 }}>
             {ratesSubtitle(data)}
           </Typography>
         </>
       )}
       {data.locked && (
-        <Alert severity="info" icon={<LockOutlinedIcon fontSize="small" />} sx={{ mb: 1.5 }}>
+        <Alert
+          severity="info"
+          icon={<LockOutlinedIcon fontSize="small" />}
+          sx={{ mb: 1.5 }}
+        >
           In finance: the rates are locked. Send it back to ops to change them.
         </Alert>
       )}
