@@ -9,7 +9,7 @@ export const msalConfig = {
   },
   cache: {
     // sessionStorage clears on tab close — use localStorage if you want persistence
-    cacheLocation: "sessionStorage",
+    cacheLocation: "localStorage",
     storeAuthStateInCookie: false,
   },
 };
