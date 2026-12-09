@@ -1,5 +1,4 @@
 // workorder-details/tabs/DetailsTab/VendorOnboardingCard.jsx
-import { useMemo } from "react";
 import {
   Box,
   Typography,
@@ -13,86 +12,19 @@ import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
 import ChecklistIcon from "@mui/icons-material/Checklist";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 
-import {
-  useLinkedWorkOrders,
-  useWorkOrderDetails,
-  useWorkOrderServices,
-} from "../../WorkOrderDetailProvider";
+import { useWorkOrderDetails } from "../../WorkOrderDetailProvider";
 import SectionCard from "../../../../components/SectionCard";
-import {
-  useProgramWorkOrder,
-  vendorRateProgress,
-} from "../../../../components/ProgramWorkOrders/ProgramRates";
+import useVendorOnboarding from "./useVendorOnboarding";
 
 export default function VendorOnboardingCard({ onOpenDocuments }) {
   const theme = useTheme();
-
   const details = useWorkOrderDetails();
-  const services = useWorkOrderServices();
-  const { workOrderId } = useLinkedWorkOrders();
-
   const vendor = details?.vendor ?? null;
-  const compliance = vendor?.compliance ?? {};
-  const msa = details?.msa ?? null;
 
-  // A program work order is priced by the vendor's rate for each program line,
-  // entered on this work order. Only loaded for program work orders; it stays
-  // in step with saves in Scope & Pricing and on the Program tab.
-  const isProgram = Boolean(details?.program_id);
-  const { data: program } = useProgramWorkOrder(
-    isProgram ? workOrderId : null,
-    details?.vendor_id,
-  );
-  const rates = vendorRateProgress(program);
-
-  // Build the checklist from the various sources:
-  // - Vendor Assigned      → vendor exists
-  // - Vendor Price Set     → every service has a vendor price, or on a
-  //                          program work order, every program line has a
-  //                          vendor rate
-  // - Work Order MSA Signed→ the work-order MSA is completed
-  // - COI Verified         → compliance.COI (verified + unexpired)
-  // - W9 Verified          → compliance.W9 (completed)
-  const items = useMemo(() => {
-    const vendorAssigned = !!vendor;
-
-    const vendorPriceSet = isProgram
-      ? rates.complete
-      : !!services?.length && services.every((s) => s.vendor_price != null);
-
-    const msaSigned = msa?.status === "completed";
-
-    return [
-      { key: "assigned", label: "Vendor Assigned", complete: vendorAssigned },
-      {
-        key: "priced",
-        label: isProgram ? "Vendor Rates Set" : "Vendor Price Set",
-        complete: vendorPriceSet,
-        // e.g. "1 of 3 lines" while a program work order is part-way there
-        detail:
-          isProgram && program && !vendorPriceSet && rates.total > 0
-            ? `${rates.set} of ${rates.total} lines`
-            : null,
-      },
-      { key: "msa", label: "Work Order MSA Signed", complete: msaSigned },
-      { key: "coi", label: "COI Verified", complete: !!compliance.COI },
-      { key: "w9", label: "W9 Verified", complete: !!compliance.W9 },
-    ];
-  }, [
-    vendor,
-    services,
-    msa,
-    compliance.COI,
-    compliance.W9,
-    isProgram,
-    program,
-    rates.complete,
-    rates.set,
-    rates.total,
-  ]);
-
-  const completed = items.filter((i) => i.complete).length;
-  const total = items.length;
+  // Vendor Assigned · Vendor Price (or program rates) Set · Work Order MSA
+  // Signed · COI Verified · W9 Verified. The Assigned Vendor card's Release
+  // button uses the same checklist.
+  const { items, completed, total } = useVendorOnboarding();
   const pct = total > 0 ? (completed / total) * 100 : 0;
 
   return (

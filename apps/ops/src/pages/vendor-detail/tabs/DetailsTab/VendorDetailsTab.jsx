@@ -26,6 +26,7 @@ import {
   useVendorTrades,
   useVendorContacts,
 } from "../../VendorDetailProvider";
+import VendorPortalAccess from "../../components/VendorPortalAccess";
 
 const VENDOR_ENTITY_TYPE_ID = 1;
 
@@ -116,6 +117,7 @@ function VendorDetailsTab() {
             onDelete={deleteTrade}
             onAdd={addTrade}
           />
+          <VendorPortalAccess vendorId={Number(id)} company={details.company} />
           <Contacts
             contacts={contacts || []}
             addContact={addContact}

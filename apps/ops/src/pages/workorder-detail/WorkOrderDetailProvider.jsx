@@ -70,6 +70,9 @@ export function WorkOrderDetailProvider({ id, children }) {
           client_software: data?.client_software ?? null,
           client_id: data?.client_id ?? null,
           client_quickbooks_id: data?.client_quickbooks_id ?? null,
+          // Released to the vendor's portal (null = not released)
+          portal_released_at: data?.portal_released_at ?? null,
+          portal_released_by: data?.portal_released_by ?? null,
         });
         setActivity(data.activity_log ?? []);
         setNotes(data.notes ?? []);
@@ -103,11 +106,17 @@ export function WorkOrderDetailProvider({ id, children }) {
 
   const refresh = useCallback(() => load(), [load]);
 
+  /**
+   * options.confirm_pull_back: changing the vendor on a released work order
+   * takes it out of the old vendor's portal. Without it the server answers
+   * 409 { needs_pull_back: true } so the page can ask first.
+   */
   const updateDetails = useCallback(
-    async (draft) => {
+    async (draft, options = {}) => {
       const { data } = await axios.put(`/api/workorders/${id}`, {
         user_id: user?.id,
         changes: draft,
+        ...options,
       });
       setDetails((prev) => ({
         ...prev,
@@ -118,6 +127,15 @@ export function WorkOrderDetailProvider({ id, children }) {
         vendor_id:
           data?.vendor?.id ??
           (draft.vendor_id === null ? null : prev.vendor_id),
+        // A vendor change pulls a released work order back.
+        portal_released_at:
+          data && "portal_released_at" in data
+            ? data.portal_released_at
+            : prev.portal_released_at,
+        portal_released_by:
+          data && "portal_released_at" in data && !data.portal_released_at
+            ? null
+            : prev.portal_released_by,
       }));
     },
     [id, user?.id],
@@ -212,9 +230,45 @@ export function WorkOrderDetailProvider({ id, children }) {
         window.location.href = "/api/pandadoc/oauth/initiate";
       } else {
         console.error("Error sending MSA:", err);
+        throw err; // so the Assigned Vendor card can show why
       }
     }
   }, [id, user?.id]);
+
+  /**
+   * Release to the vendor's portal and email their portal logins. Resolves to
+   * { portal_released_at, emailed: [..], failed: [..], no_logins }; throws
+   * with the server's reason if onboarding isn't finished.
+   */
+  const releaseToVendor = useCallback(async () => {
+    const { data } = await axios.post(`/api/workorders/${id}/release`, {
+      user_id: user?.id,
+    });
+    setDetails((prev) => ({
+      ...prev,
+      portal_released_at: data.portal_released_at,
+      portal_released_by: user?.name ?? null,
+    }));
+    await load(); // the activity log has the release
+    return data;
+  }, [id, user?.id, user?.name, load]);
+
+  /** Take it back out of the vendor's portal. A reason is required. */
+  const pullBackFromVendor = useCallback(
+    async (reason) => {
+      await axios.post(`/api/workorders/${id}/pull-back`, {
+        user_id: user?.id,
+        reason,
+      });
+      setDetails((prev) => ({
+        ...prev,
+        portal_released_at: null,
+        portal_released_by: null,
+      }));
+      await load();
+    },
+    [id, user?.id, load],
+  );
 
   const addCommunication = useCallback(
     async (payload) => {
@@ -362,6 +416,8 @@ export function WorkOrderDetailProvider({ id, children }) {
       updateStatus,
       updateScope,
       sendMSA,
+      releaseToVendor,
+      pullBackFromVendor,
       addCommunication,
       unlinkWorkOrder,
       refresh,
@@ -381,6 +437,8 @@ export function WorkOrderDetailProvider({ id, children }) {
       updateStatus,
       updateScope,
       sendMSA,
+      releaseToVendor,
+      pullBackFromVendor,
       addCommunication,
       unlinkWorkOrder,
       refresh,

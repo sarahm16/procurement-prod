@@ -34,13 +34,18 @@ import {
   moveBackToOps,
   moveToFinance,
 } from "../services/workOrderPhase.js";
-
 import {
   attachProgram,
   checkProgramFor,
   programMsaTerms,
   ProgramWorkOrderError,
 } from "../services/programs/programWorkOrders.js";
+// ── Release to vendor ──
+import { registerReleaseRoutes } from "./workOrderReleaseRoutes.js";
+import {
+  ReleaseError,
+  pullBackForVendorChange,
+} from "../services/workOrderRelease.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -197,12 +202,16 @@ const serializeWorkorderById = (workorder, notes, activityLog) => {
       serializeMobilizationFee,
     ),
     program_id: workorder.Program?.program_id ?? null,
+    // ── Release to vendor ──
+    portal_released_at: workorder?.portal_released_at ?? null,
+    portal_released_by: workorder?.PortalReleasedBy?.name ?? null,
   };
 };
 
 export default function workordersRouter(prisma) {
   const router = Router();
   registerMobilizationFeeRoutes(router, prisma);
+  registerReleaseRoutes(router, prisma); // ── Release to vendor ──
 
   // GET /api/workorders
   router.get("/", async (req, res) => {
@@ -348,6 +357,9 @@ export default function workordersRouter(prisma) {
       }
     }
 
+    // A program work order is priced by its program; no hand-typed services.
+    const lineItems = program ? [] : services;
+
     const createWorkOrder = async () => {
       for (let attempt = 0; attempt < 5; attempt++) {
         const work_order_number = `NFC-${generateRandomSixDigit()}`;
@@ -358,7 +370,12 @@ export default function workordersRouter(prisma) {
             if (parent?.vendor_id) {
               await tx.workOrders.update({
                 where: { id: parent.id },
-                data: { vendor_id: null },
+                // ── Release to vendor: the parent leaves the vendor's portal too
+                data: {
+                  vendor_id: null,
+                  portal_released_at: null,
+                  portal_released_by: null,
+                },
               });
 
               await logActivity(tx, {
@@ -389,9 +406,9 @@ export default function workordersRouter(prisma) {
             if (program)
               await attachProgram(tx, { workOrder: workorder, program });
 
-            if (services.length > 0) {
+            if (lineItems.length > 0) {
               await tx.workOrderServices.createMany({
-                data: services.map((s) => ({
+                data: lineItems.map((s) => ({
                   work_order_id: workorder.id,
                   trade_id: s.service_id,
                   client_price: s.client_price ?? null,
@@ -690,7 +707,8 @@ export default function workordersRouter(prisma) {
                 COIs: true,
               },
             },
-            MSAs: true,
+            // Newest first, so the page's "msa" is the latest one sent.
+            MSAs: { orderBy: { id: "desc" } },
             Attachments: true,
             VendorUpdates: {
               include: {
@@ -719,6 +737,7 @@ export default function workordersRouter(prisma) {
               },
             },
             Program: { select: { program_id: true } },
+            PortalReleasedBy: { select: { name: true } }, // ── Release to vendor ──
           },
         }),
         prisma.notes.findMany({
@@ -755,7 +774,9 @@ export default function workordersRouter(prisma) {
   // PUT /api/workorders/:id
   router.put("/:id", async (req, res) => {
     const { id } = req.params;
-    const { user_id, changes = {} } = req.body;
+    // confirm_pull_back: OK to take a released work order out of the old
+    // vendor's portal when the vendor changes.
+    const { user_id, changes = {}, confirm_pull_back = false } = req.body;
 
     const allowed = [
       "external_id",
@@ -814,9 +835,19 @@ export default function workordersRouter(prisma) {
 
     try {
       const updated = await prisma.$transaction(async (tx) => {
+        // ── Release to vendor: a new (or no) vendor never inherits a release
+        const release =
+          "vendor_id" in data
+            ? await pullBackForVendorChange(tx, {
+                id: Number(id),
+                newVendorId: data.vendor_id,
+                confirmed: Boolean(confirm_pull_back),
+                userId: user_id,
+              })
+            : {};
         const workorder = await tx.workOrders.update({
           where: { id: Number(id) },
-          data,
+          data: { ...data, ...release },
           include: {
             Status: true,
             Software: true,
@@ -865,6 +896,11 @@ export default function workordersRouter(prisma) {
       // serialize the vendor so the response matches the detail shape
       res.json({ ...updated, vendor: serializeVendor(updated.Vendor) });
     } catch (error) {
+      if (error instanceof ReleaseError) {
+        return res
+          .status(error.status)
+          .json({ error: error.message, ...error.extra });
+      }
       if (error instanceof PrismaClientKnownRequestError) {
         console.error("Prisma error updating workorder:", error);
         res.status(400).json({ error: "Database Error", code: error.code });
@@ -949,8 +985,14 @@ export default function workordersRouter(prisma) {
           .json({ error: "No vendor assigned to this work order" });
       }
 
-      // in POST /:id/msa, after the "No vendor assigned" check:
-      const program = await programMsaTerms(prisma, workorder.id); // null for a standard work order
+      // flatten service names for the pricing table
+      const services = workorder.Services.map((s) => ({
+        ...s,
+        name: s.Service?.name,
+      }));
+
+      // A program work order's MSA lists its lines at the vendor's rates.
+      const program = await programMsaTerms(prisma, workorder.id); // null for a standard one
       if (program) {
         if (!program.template_id) {
           return res
@@ -963,12 +1005,6 @@ export default function workordersRouter(prisma) {
           });
         }
       }
-
-      // flatten service names for the pricing table
-      const services = workorder.Services.map((s) => ({
-        ...s,
-        name: s.Service?.name,
-      }));
 
       const record = await sendWorkOrderMsa(
         workorder.Vendor,
