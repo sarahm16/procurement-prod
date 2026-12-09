@@ -193,15 +193,17 @@ function Admin() {
   const [activeSection, setActiveSection] = useState("constants");
 
   return (
-    <GeneralPageLayout>
-      <Box
-        sx={{
-          display: "flex",
-          height: "100%",
-          gap: 0,
-        }}
-      >
-        {/* <Button
+    <>
+      <title>Admin</title>
+      <GeneralPageLayout>
+        <Box
+          sx={{
+            display: "flex",
+            height: "100%",
+            gap: 0,
+          }}
+        >
+          {/* <Button
           onClick={async () => {
             const response = await axios.post("/api/employees/sync");
             console.log("Update employees response:", response);
@@ -209,110 +211,111 @@ function Admin() {
         >
           Update Employees
         </Button> */}
-        {/* Secondary admin nav */}
-        <Box
-          sx={{
-            width: 200,
-            flexShrink: 0,
-            borderRight: "1px solid",
-            borderColor: "divider",
-            pt: 2,
-            pb: 2,
-            display: "flex",
-            flexDirection: "column",
-            gap: 0.5,
-          }}
-        >
-          <Typography
-            variant="overline"
+          {/* Secondary admin nav */}
+          <Box
             sx={{
-              px: 2,
-              mb: 0.5,
-              fontSize: "0.65rem",
-              color: "text.disabled",
-              letterSpacing: "0.1em",
-              display: "block",
+              width: 200,
+              flexShrink: 0,
+              borderRight: "1px solid",
+              borderColor: "divider",
+              pt: 2,
+              pb: 2,
+              display: "flex",
+              flexDirection: "column",
+              gap: 0.5,
             }}
           >
-            Admin
-          </Typography>
+            <Typography
+              variant="overline"
+              sx={{
+                px: 2,
+                mb: 0.5,
+                fontSize: "0.65rem",
+                color: "text.disabled",
+                letterSpacing: "0.1em",
+                display: "block",
+              }}
+            >
+              Admin
+            </Typography>
 
-          <List dense disablePadding sx={{ px: 1 }}>
-            {NAV_SECTIONS.map((section) => (
-              <ListItemButton
-                key={section.id}
-                selected={activeSection === section.id}
-                disabled={section.disabled}
-                onClick={() => setActiveSection(section.id)}
-                sx={{
-                  borderRadius: 1.5,
-                  mb: 0.25,
-                  py: 0.75,
-                  "&.Mui-selected": {
-                    backgroundColor: "primary.main",
-                    color: "#fff",
-                    "& .MuiListItemIcon-root": { color: "#fff" },
-                    "&:hover": { backgroundColor: "primary.dark" },
-                  },
-                  "&.Mui-disabled": {
-                    opacity: 0.4,
-                  },
-                }}
-              >
-                <ListItemIcon
+            <List dense disablePadding sx={{ px: 1 }}>
+              {NAV_SECTIONS.map((section) => (
+                <ListItemButton
+                  key={section.id}
+                  selected={activeSection === section.id}
+                  disabled={section.disabled}
+                  onClick={() => setActiveSection(section.id)}
                   sx={{
-                    minWidth: 32,
-                    color:
-                      activeSection === section.id
-                        ? "inherit"
-                        : "text.secondary",
+                    borderRadius: 1.5,
+                    mb: 0.25,
+                    py: 0.75,
+                    "&.Mui-selected": {
+                      backgroundColor: "primary.main",
+                      color: "#fff",
+                      "& .MuiListItemIcon-root": { color: "#fff" },
+                      "&:hover": { backgroundColor: "primary.dark" },
+                    },
+                    "&.Mui-disabled": {
+                      opacity: 0.4,
+                    },
                   }}
                 >
-                  {section.icon}
-                </ListItemIcon>
-                <ListItemText
-                  primary={section.label}
-                  primaryTypographyProps={{
-                    fontSize: "0.8rem",
-                    fontWeight: activeSection === section.id ? 600 : 400,
-                  }}
-                />
-                {section.disabled && (
-                  <Typography
-                    variant="overline"
+                  <ListItemIcon
                     sx={{
-                      fontSize: "0.55rem",
-                      color: "text.disabled",
-                      letterSpacing: "0.05em",
+                      minWidth: 32,
+                      color:
+                        activeSection === section.id
+                          ? "inherit"
+                          : "text.secondary",
                     }}
                   >
-                    Soon
-                  </Typography>
-                )}
-              </ListItemButton>
-            ))}
-          </List>
+                    {section.icon}
+                  </ListItemIcon>
+                  <ListItemText
+                    primary={section.label}
+                    primaryTypographyProps={{
+                      fontSize: "0.8rem",
+                      fontWeight: activeSection === section.id ? 600 : 400,
+                    }}
+                  />
+                  {section.disabled && (
+                    <Typography
+                      variant="overline"
+                      sx={{
+                        fontSize: "0.55rem",
+                        color: "text.disabled",
+                        letterSpacing: "0.05em",
+                      }}
+                    >
+                      Soon
+                    </Typography>
+                  )}
+                </ListItemButton>
+              ))}
+            </List>
 
-          <Divider sx={{ mx: 2, mt: 1, borderColor: "divider" }} />
-        </Box>
+            <Divider sx={{ mx: 2, mt: 1, borderColor: "divider" }} />
+          </Box>
 
-        {/* Section content */}
-        <Box
-          sx={{
-            flex: 1,
-            overflow: "auto",
-            px: { xs: 2, sm: 3 },
-            py: 3,
-          }}
-        >
-          {SECTION_CONTENT[activeSection] ?? (
-            <Typography color="text.secondary" variant="body2">
-              Coming soon.
-            </Typography>
-          )}
+          {/* Section content */}
+          <Box
+            sx={{
+              flex: 1,
+              overflow: "auto",
+              px: { xs: 2, sm: 3 },
+              py: 3,
+            }}
+          >
+            {SECTION_CONTENT[activeSection] ?? (
+              <Typography color="text.secondary" variant="body2">
+                Coming soon.
+              </Typography>
+            )}
+          </Box>
         </Box>
-      </Box>
-    </GeneralPageLayout>
+      </GeneralPageLayout>
+    </>
   );
 }
 

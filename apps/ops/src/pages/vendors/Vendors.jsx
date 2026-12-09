@@ -642,6 +642,7 @@ function Vendors() {
 
   return (
     <>
+      <title>Vendors</title>
       <SlideOutPanel
         title="Create New Vendor"
         open={formOpen}

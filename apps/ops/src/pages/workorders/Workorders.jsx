@@ -702,6 +702,7 @@ function Workorders() {
 
   return (
     <>
+      <title>Work Orders</title>
       <SlideOutPanel
         title="Create New Work Order"
         open={formOpen}

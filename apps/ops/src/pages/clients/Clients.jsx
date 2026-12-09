@@ -414,104 +414,107 @@ function Clients() {
   const onRowClick = (row) => navigate(`/clients/${row.id}`);
 
   return (
-    <ListPageLayout
-      toolbar={
-        <FilterPanel>
-          <Box
-            sx={{
-              display: "flex",
-              gap: 2,
-              alignItems: "flex-start",
-              flexWrap: { xs: "wrap", lg: "nowrap" },
-            }}
-          >
-            <Box sx={{ flex: 1, minWidth: 0 }}>
-              <ChipRow
-                label="Status"
-                options={facets.statuses}
-                selected={filters.statuses}
-                onChange={set("statuses")}
-                total={facets.totals.statuses}
-              />
-            </Box>
+    <>
+      <title>Clients</title>{" "}
+      <ListPageLayout
+        toolbar={
+          <FilterPanel>
             <Box
               sx={{
                 display: "flex",
-                gap: 1,
-                alignItems: "center",
-                flexShrink: 0,
-                ml: "auto",
+                gap: 2,
+                alignItems: "flex-start",
+                flexWrap: { xs: "wrap", lg: "nowrap" },
               }}
             >
-              <PeopleFilter
-                options={facets.people}
-                selected={filters.people}
-                onChange={set("people")}
-                me={user?.name}
-                noun={peopleNoun}
-              />
-              <Tooltip title="Refresh">
-                <span>
-                  <IconButton
-                    size="small"
-                    onClick={fetchClients}
-                    disabled={loading}
-                    sx={{ color: "text.secondary" }}
-                  >
-                    <RefreshIcon sx={{ fontSize: 20 }} />
-                  </IconButton>
-                </span>
-              </Tooltip>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <ChipRow
+                  label="Status"
+                  options={facets.statuses}
+                  selected={filters.statuses}
+                  onChange={set("statuses")}
+                  total={facets.totals.statuses}
+                />
+              </Box>
+              <Box
+                sx={{
+                  display: "flex",
+                  gap: 1,
+                  alignItems: "center",
+                  flexShrink: 0,
+                  ml: "auto",
+                }}
+              >
+                <PeopleFilter
+                  options={facets.people}
+                  selected={filters.people}
+                  onChange={set("people")}
+                  me={user?.name}
+                  noun={peopleNoun}
+                />
+                <Tooltip title="Refresh">
+                  <span>
+                    <IconButton
+                      size="small"
+                      onClick={fetchClients}
+                      disabled={loading}
+                      sx={{ color: "text.secondary" }}
+                    >
+                      <RefreshIcon sx={{ fontSize: 20 }} />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+              </Box>
             </Box>
-          </Box>
 
-          <FilterDivider />
+            <FilterDivider />
 
-          <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start" }}>
-            <Box
-              sx={{
-                flex: 1,
-                minWidth: 0,
-                display: "flex",
-                flexDirection: { xs: "column", xl: "row" },
-                gap: { xs: 1.25, xl: 4 },
-              }}
-            >
-              <ChipRow
-                label={SEGMENT_LABEL}
-                options={facets.segments}
-                selected={filters.segments}
-                onChange={set("segments")}
-                total={facets.totals.segments}
-              />
-              <ChipRow
-                label="Service"
-                options={facets.serviceLines}
-                selected={filters.serviceLines}
-                onChange={set("serviceLines")}
-                total={facets.totals.serviceLines}
+            <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start" }}>
+              <Box
+                sx={{
+                  flex: 1,
+                  minWidth: 0,
+                  display: "flex",
+                  flexDirection: { xs: "column", xl: "row" },
+                  gap: { xs: 1.25, xl: 4 },
+                }}
+              >
+                <ChipRow
+                  label={SEGMENT_LABEL}
+                  options={facets.segments}
+                  selected={filters.segments}
+                  onChange={set("segments")}
+                  total={facets.totals.segments}
+                />
+                <ChipRow
+                  label="Service"
+                  options={facets.serviceLines}
+                  selected={filters.serviceLines}
+                  onChange={set("serviceLines")}
+                  total={facets.totals.serviceLines}
+                />
+              </Box>
+              <ClearFiltersButton
+                count={activeCount}
+                onClear={() => setFilters(EMPTY_FILTERS)}
               />
             </Box>
-            <ClearFiltersButton
-              count={activeCount}
-              onClear={() => setFilters(EMPTY_FILTERS)}
-            />
-          </Box>
-        </FilterPanel>
-      }
-    >
-      <ListDataGrid
-        rows={filtered}
-        columns={columns}
-        onRowClick={onRowClick}
-        loading={loading}
-        noRowsMessage="No clients match these filters"
-        search={search}
-        onSearchChange={setSearch}
-        searchPlaceholder="Search clients, addresses, zip codes, people…"
-        exportFileName="clients"
-      />
-    </ListPageLayout>
+          </FilterPanel>
+        }
+      >
+        <ListDataGrid
+          rows={filtered}
+          columns={columns}
+          onRowClick={onRowClick}
+          loading={loading}
+          noRowsMessage="No clients match these filters"
+          search={search}
+          onSearchChange={setSearch}
+          searchPlaceholder="Search clients, addresses, zip codes, people…"
+          exportFileName="clients"
+        />
+      </ListPageLayout>
+    </>
   );
 }
 

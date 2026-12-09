@@ -84,69 +84,74 @@ function SiteDetailLayout() {
   const { user } = useAuthenticatedUser();
 
   return (
-    <DetailPageLayout
-      header={
-        <DetailPageHeader
-          title={`Site ${details?.store ?? ""}`}
-          subtitle={`Details for ${details?.store ?? ""}`}
-          // Read-only: no statusOptions / onStatusChange. A site is Active
-          // when one of its service lines is — change the lines on the
-          // Details tab, not the site.
-          status={details?.status}
-          // The client's segment — read-only here; it's changed on the client.
-          badges={
-            details?.segment ? (
-              <Tooltip
-                title={`From the client${details?.client ? ` (${details.client})` : ""} — change it there`}
-                arrow
-              >
-                <span>
-                  <ClientSegmentChip segment={details.segment} />
-                </span>
-              </Tooltip>
-            ) : null
-          }
-          statusHint={statusHint(details)}
-          statusTooltip="Worked out from this site's service lines. To change it, add or remove the site on a contract from the Service Lines card."
-          breadcrumbs={[
-            { label: "Sites", href: "/sites" },
-            { label: details?.store },
-          ]}
-          address={formatAddress(details)}
-        />
-      }
-      notes={notes}
-      onAddNote={() => {}}
-      tabs={[
-        {
-          label: "Details",
-          content: (
-            <>
-              <SiteDetailsTab />
-            </>
-          ),
-        },
-        { label: "Attachments", content: <SiteAttachmentsTab /> },
-        {
-          label: "Sourcing",
-          content: <SiteSourcingTab siteId={id} userId={user?.id} />,
-        },
-        {
-          label: "Activity",
-          content: (
-            <ActivityLog
-              entries={activity}
-              fieldLabels={{
-                status_id: "Status", // older entries, from the manual status
-                status: "Status",
-                service_line_status: "Service line",
-                service_line_dates: "Service line",
-              }}
-            />
-          ),
-        },
-      ]}
-    />
+    <>
+      <title>
+        {details?.client || ""} {details?.store || ""}
+      </title>
+      <DetailPageLayout
+        header={
+          <DetailPageHeader
+            title={`Site ${details?.store ?? ""}`}
+            subtitle={`Details for ${details?.store ?? ""}`}
+            // Read-only: no statusOptions / onStatusChange. A site is Active
+            // when one of its service lines is — change the lines on the
+            // Details tab, not the site.
+            status={details?.status}
+            // The client's segment — read-only here; it's changed on the client.
+            badges={
+              details?.segment ? (
+                <Tooltip
+                  title={`From the client${details?.client ? ` (${details.client})` : ""} — change it there`}
+                  arrow
+                >
+                  <span>
+                    <ClientSegmentChip segment={details.segment} />
+                  </span>
+                </Tooltip>
+              ) : null
+            }
+            statusHint={statusHint(details)}
+            statusTooltip="Worked out from this site's service lines. To change it, add or remove the site on a contract from the Service Lines card."
+            breadcrumbs={[
+              { label: "Sites", href: "/sites" },
+              { label: details?.store },
+            ]}
+            address={formatAddress(details)}
+          />
+        }
+        notes={notes}
+        onAddNote={() => {}}
+        tabs={[
+          {
+            label: "Details",
+            content: (
+              <>
+                <SiteDetailsTab />
+              </>
+            ),
+          },
+          { label: "Attachments", content: <SiteAttachmentsTab /> },
+          {
+            label: "Sourcing",
+            content: <SiteSourcingTab siteId={id} userId={user?.id} />,
+          },
+          {
+            label: "Activity",
+            content: (
+              <ActivityLog
+                entries={activity}
+                fieldLabels={{
+                  status_id: "Status", // older entries, from the manual status
+                  status: "Status",
+                  service_line_status: "Service line",
+                  service_line_dates: "Service line",
+                }}
+              />
+            ),
+          },
+        ]}
+      />
+    </>
   );
 }
 

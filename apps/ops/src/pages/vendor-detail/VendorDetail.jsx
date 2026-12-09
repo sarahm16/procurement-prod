@@ -172,69 +172,72 @@ function VendorDetail() {
   };
 
   return (
-    <VendorDetailsContext.Provider value={detailsContextValue}>
-      <VendorTradesContext.Provider value={tradesContextValue}>
-        <DetailPageLayout
-          header={
-            <DetailPageHeader
-              title={vendorDetails.company}
-              subtitle={`Details for Vendor ${vendorDetails.company}`}
-              status={vendorDetails?.status}
-              statusOptions={vendorStatuses}
-              onStatusChange={updateStatus}
-              breadcrumbs={[
-                { label: "Vendors", href: "/vendors" },
-                { label: `Vendor #${id}` },
-              ]}
-              meta={[]}
-              address="123 Main St, Anytown, USA"
-              onBack={() => console.log("Back button clicked")}
-              actions={[]}
-            />
-          }
-          tabs={[
-            {
-              label: "Details",
-              content: <VendorDetailsTab />,
-            },
-            {
-              label: "Documentation",
-              content: <></>,
-            },
-            {
-              label: "Sites",
-              content: <></>,
-            },
-            {
-              label: "Work Orders",
-              content: <></>,
-            },
-            {
-              label: "Activity",
-              content: (
-                <ActivityLog
-                  entries={vendorActivity}
-                  fieldLabels={{ status_id: "Status" }}
-                  valueFormatters={{
-                    status_id: (value) => {
-                      const status = vendorStatuses.find(
-                        (s) => s.id === Number(value),
-                      );
-                      return status ? status.name : value;
-                    },
-                  }}
-                />
-              ),
-            },
-          ]}
-          notes={vendorNotes}
-          notesLoading={false}
-          onAddNote={addNote}
-          currentUser="Sarah Carter"
-          entityName={vendorDetails.company}
-        />
-      </VendorTradesContext.Provider>
-    </VendorDetailsContext.Provider>
+    <>
+      <title>{vendorDetails?.company}</title>{" "}
+      <VendorDetailsContext.Provider value={detailsContextValue}>
+        <VendorTradesContext.Provider value={tradesContextValue}>
+          <DetailPageLayout
+            header={
+              <DetailPageHeader
+                title={vendorDetails.company}
+                subtitle={`Details for Vendor ${vendorDetails.company}`}
+                status={vendorDetails?.status}
+                statusOptions={vendorStatuses}
+                onStatusChange={updateStatus}
+                breadcrumbs={[
+                  { label: "Vendors", href: "/vendors" },
+                  { label: `Vendor #${id}` },
+                ]}
+                meta={[]}
+                address="123 Main St, Anytown, USA"
+                onBack={() => console.log("Back button clicked")}
+                actions={[]}
+              />
+            }
+            tabs={[
+              {
+                label: "Details",
+                content: <VendorDetailsTab />,
+              },
+              {
+                label: "Documentation",
+                content: <></>,
+              },
+              {
+                label: "Sites",
+                content: <></>,
+              },
+              {
+                label: "Work Orders",
+                content: <></>,
+              },
+              {
+                label: "Activity",
+                content: (
+                  <ActivityLog
+                    entries={vendorActivity}
+                    fieldLabels={{ status_id: "Status" }}
+                    valueFormatters={{
+                      status_id: (value) => {
+                        const status = vendorStatuses.find(
+                          (s) => s.id === Number(value),
+                        );
+                        return status ? status.name : value;
+                      },
+                    }}
+                  />
+                ),
+              },
+            ]}
+            notes={vendorNotes}
+            notesLoading={false}
+            onAddNote={addNote}
+            currentUser="Sarah Carter"
+            entityName={vendorDetails.company}
+          />
+        </VendorTradesContext.Provider>
+      </VendorDetailsContext.Provider>
+    </>
   );
 }
 

@@ -214,46 +214,49 @@ function ClientDetailLayout() {
   const { addNote } = useClientActions();
 
   return (
-    <DetailPageLayout
-      header={
-        <DetailPageHeader
-          title={`Client ${details?.client ?? ""}`}
-          subtitle={`Details for ${details?.client ?? ""}`}
-          // Read-only: no statusOptions / onStatusChange. The status comes
-          // from the client's contracts; Pause is the only manual override.
-          status={details?.status}
-          // statusHint={statusHint(details)}
-          statusTooltip={statusTooltip(details)}
-          actions={<PauseButton />}
-          breadcrumbs={[
-            { label: "Clients", href: "/clients" },
-            { label: details?.client },
-          ]}
-          address={formatAddress(details)}
-          badges={<ClientSegmentPicker />}
-        />
-      }
-      notes={notes}
-      onAddNote={addNote}
-      tabs={[
-        { label: "Details", content: <ClientDetailsTab /> },
-        { label: "Contracts", content: <ClientContractsTab /> },
-        { label: "Sites", content: <ClientSitesTab /> },
-        {
-          label: "Activity",
-          content: (
-            <ActivityLog
-              entries={activity}
-              fieldLabels={{
-                paused: "Status",
-                service_line: "Service lines",
-                segment_id: "Segment",
-              }}
-            />
-          ),
-        },
-      ]}
-    />
+    <>
+      <title>{details?.client}</title>
+      <DetailPageLayout
+        header={
+          <DetailPageHeader
+            title={`Client ${details?.client ?? ""}`}
+            subtitle={`Details for ${details?.client ?? ""}`}
+            // Read-only: no statusOptions / onStatusChange. The status comes
+            // from the client's contracts; Pause is the only manual override.
+            status={details?.status}
+            // statusHint={statusHint(details)}
+            statusTooltip={statusTooltip(details)}
+            actions={<PauseButton />}
+            breadcrumbs={[
+              { label: "Clients", href: "/clients" },
+              { label: details?.client },
+            ]}
+            address={formatAddress(details)}
+            badges={<ClientSegmentPicker />}
+          />
+        }
+        notes={notes}
+        onAddNote={addNote}
+        tabs={[
+          { label: "Details", content: <ClientDetailsTab /> },
+          { label: "Contracts", content: <ClientContractsTab /> },
+          { label: "Sites", content: <ClientSitesTab /> },
+          {
+            label: "Activity",
+            content: (
+              <ActivityLog
+                entries={activity}
+                fieldLabels={{
+                  paused: "Status",
+                  service_line: "Service lines",
+                  segment_id: "Segment",
+                }}
+              />
+            ),
+          },
+        ]}
+      />
+    </>
   );
 }
 

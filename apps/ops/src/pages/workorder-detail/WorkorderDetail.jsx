@@ -67,94 +67,97 @@ function WorkOrderDetailLayout({ id }) {
     : WorkOrderStatuses.filter((s) => (s.phase ?? "ops") === phase);
 
   return (
-    <DetailPageLayout
-      header={
-        <DetailPageHeader
-          title={details.work_order_number}
-          subtitle={`Details for Work Order ${details.work_order_number}`}
-          status={currentStatus}
-          statusOptions={statusOptions}
-          statusTooltip={
-            lockedChild
-              ? "In finance with its parent; change it there"
-              : undefined
-          }
-          actions={<PhaseActions />}
-          onStatusChange={updateStatus}
-          breadcrumbs={[
-            { label: "Work Orders", href: "/workorders" },
-            { label: `${details.work_order_number}` },
-          ]}
-          meta={[]}
-          address={`${site.mailing_address ?? ""}, ${site.mailing_city ?? ""}, ${site.mailing_state ?? ""} ${site.mailing_zipcode ?? ""}`}
-          onBack={() => console.log("Back button clicked")}
-          badges={
-            details?.segment ? (
-              <Tooltip
-                title={`From the client${details?.client ? ` (${details.client})` : ""} — change it there`}
-                arrow
-              >
-                <span>
-                  <ClientSegmentChip segment={details.segment} />
-                </span>
-              </Tooltip>
-            ) : null
-          }
-        />
-      }
-      tabs={[
-        {
-          label: "Details",
-          content: <WorkOrderDetailsTab />,
-        },
-        ...(details.program_id
-          ? [
-              {
-                label: "Program",
-                content: <WorkOrderProgramTab workOrderId={Number(id)} />,
-              },
-            ]
-          : []),
-        {
-          label: "Attachments",
-          content: <AttachmentsTab />,
-        },
-        {
-          label: "Field Activity",
-          content: <FieldActivityTab />,
-        },
-        {
-          label: "Messages",
-          content: <MessagesTab />,
-        },
-        {
-          label: "Accounting",
-          content: <AccountingTab />,
-        },
-        {
-          label: "Activity",
-          content: (
-            <ActivityLog
-              entries={activity}
-              fieldLabels={{ status_id: "Status", phase: "Phase" }}
-              valueFormatters={{
-                status_id: (value) => {
-                  const status = WorkOrderStatuses.find(
-                    (s) => s.id === Number(value),
-                  );
-                  return status ? status.name : value;
+    <>
+      <title>{details?.work_order_number}</title>
+      <DetailPageLayout
+        header={
+          <DetailPageHeader
+            title={details.work_order_number}
+            subtitle={`Details for Work Order ${details.work_order_number}`}
+            status={currentStatus}
+            statusOptions={statusOptions}
+            statusTooltip={
+              lockedChild
+                ? "In finance with its parent; change it there"
+                : undefined
+            }
+            actions={<PhaseActions />}
+            onStatusChange={updateStatus}
+            breadcrumbs={[
+              { label: "Work Orders", href: "/workorders" },
+              { label: `${details.work_order_number}` },
+            ]}
+            meta={[]}
+            address={`${site.mailing_address ?? ""}, ${site.mailing_city ?? ""}, ${site.mailing_state ?? ""} ${site.mailing_zipcode ?? ""}`}
+            onBack={() => console.log("Back button clicked")}
+            badges={
+              details?.segment ? (
+                <Tooltip
+                  title={`From the client${details?.client ? ` (${details.client})` : ""} — change it there`}
+                  arrow
+                >
+                  <span>
+                    <ClientSegmentChip segment={details.segment} />
+                  </span>
+                </Tooltip>
+              ) : null
+            }
+          />
+        }
+        tabs={[
+          {
+            label: "Details",
+            content: <WorkOrderDetailsTab />,
+          },
+          ...(details.program_id
+            ? [
+                {
+                  label: "Program",
+                  content: <WorkOrderProgramTab workOrderId={Number(id)} />,
                 },
-              }}
-            />
-          ),
-        },
-      ]}
-      notes={notes}
-      notesLoading={false}
-      onAddNote={addNote}
-      currentUser="Sarah Carter"
-      entityName={details.company}
-    />
+              ]
+            : []),
+          {
+            label: "Attachments",
+            content: <AttachmentsTab />,
+          },
+          {
+            label: "Field Activity",
+            content: <FieldActivityTab />,
+          },
+          {
+            label: "Messages",
+            content: <MessagesTab />,
+          },
+          {
+            label: "Accounting",
+            content: <AccountingTab />,
+          },
+          {
+            label: "Activity",
+            content: (
+              <ActivityLog
+                entries={activity}
+                fieldLabels={{ status_id: "Status", phase: "Phase" }}
+                valueFormatters={{
+                  status_id: (value) => {
+                    const status = WorkOrderStatuses.find(
+                      (s) => s.id === Number(value),
+                    );
+                    return status ? status.name : value;
+                  },
+                }}
+              />
+            ),
+          },
+        ]}
+        notes={notes}
+        notesLoading={false}
+        onAddNote={addNote}
+        currentUser="Sarah Carter"
+        entityName={details.company}
+      />
+    </>
   );
 }
 

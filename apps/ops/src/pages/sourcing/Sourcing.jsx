@@ -130,159 +130,162 @@ export default function Sourcing() {
   );
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
-      <Box
-        sx={{
-          px: 2.5,
-          py: 1.75,
-          bgcolor: "background.paper",
-          borderBottom: 1,
-          borderColor: "divider",
-        }}
-      >
-        <Stack
-          direction="row"
-          alignItems="center"
-          justifyContent="space-between"
-          spacing={2}
-          flexWrap="wrap"
+    <>
+      <title>Sourcing</title>{" "}
+      <Box sx={{ display: "flex", flexDirection: "column", height: "100%" }}>
+        <Box
+          sx={{
+            px: 2.5,
+            py: 1.75,
+            bgcolor: "background.paper",
+            borderBottom: 1,
+            borderColor: "divider",
+          }}
         >
-          <Box>
-            <Typography variant="h4">Sourcing</Typography>
-            <Typography sx={{ fontSize: "0.8rem", color: "text.secondary" }}>
-              {loading && !rows.length
-                ? "Loading…"
-                : `${total.toLocaleString()} service line${total === 1 ? "" : "s"} match`}
-            </Typography>
-          </Box>
-
-          <Stack direction="row" spacing={3}>
-            <Box sx={{ textAlign: "right" }}>
-              <Typography
-                variant="overline"
-                sx={{ color: "text.secondary", fontSize: "0.62rem" }}
-              >
-                Sourced on page
-              </Typography>
-              <Typography
-                sx={{
-                  fontSize: "1.25rem",
-                  fontWeight: 600,
-                  color: "success.main",
-                  lineHeight: 1.1,
-                }}
-              >
-                {sourcedCount}
-              </Typography>
-            </Box>
-            <Box sx={{ textAlign: "right" }}>
-              <Typography
-                variant="overline"
-                sx={{ color: "text.secondary", fontSize: "0.62rem" }}
-              >
-                To go
-              </Typography>
-              <Typography
-                sx={{
-                  fontSize: "1.25rem",
-                  fontWeight: 600,
-                  color: "error.main",
-                  lineHeight: 1.1,
-                }}
-              >
-                {rows.length - sourcedCount}
-              </Typography>
-            </Box>
-          </Stack>
-        </Stack>
-      </Box>
-
-      <SourcingToolbar
-        filters={base}
-        onChange={setBase}
-        clients={clients}
-        serviceLines={serviceLines}
-        searchText={searchText}
-        onSearchText={setSearchText}
-        urgentCount={urgentCount}
-        onReset={() => {
-          setSearchText("");
-          setBase(DEFAULT_FILTERS);
-          setSelected(new Set());
-        }}
-      />
-
-      {error && (
-        <Alert severity="error" sx={{ m: 2 }}>
-          {error}
-        </Alert>
-      )}
-
-      <SourcingGrid
-        rows={rows}
-        loading={loading}
-        sort={base.sort}
-        dir={base.dir}
-        onSort={handleSort}
-        onOpenRow={setOpenRow}
-        selected={selected}
-        onToggleRow={toggleRow}
-        onToggleAll={toggleAll}
-        onAssignInline={handleAssignInline}
-      />
-
-      {rows.length < total && (
-        <Stack
-          direction="row"
-          spacing={2}
-          alignItems="center"
-          sx={{ px: 2.5, py: 2 }}
-        >
-          <Typography sx={{ fontSize: "0.8rem", color: "text.secondary" }}>
-            Showing {rows.length.toLocaleString()} of {total.toLocaleString()}
-          </Typography>
-          <Button
-            size="small"
-            variant="outlined"
-            onClick={() => setBase((f) => ({ ...f, limit: f.limit + 100 }))}
+          <Stack
+            direction="row"
+            alignItems="center"
+            justifyContent="space-between"
+            spacing={2}
+            flexWrap="wrap"
           >
-            Load more
-          </Button>
-        </Stack>
-      )}
+            <Box>
+              <Typography variant="h4">Sourcing</Typography>
+              <Typography sx={{ fontSize: "0.8rem", color: "text.secondary" }}>
+                {loading && !rows.length
+                  ? "Loading…"
+                  : `${total.toLocaleString()} service line${total === 1 ? "" : "s"} match`}
+              </Typography>
+            </Box>
 
-      <SourcingBulkBar
-        count={selected.size}
-        selectedRows={selectedRows}
-        onClear={() => setSelected(new Set())}
-        onAssign={handleAssignBulk}
-      />
+            <Stack direction="row" spacing={3}>
+              <Box sx={{ textAlign: "right" }}>
+                <Typography
+                  variant="overline"
+                  sx={{ color: "text.secondary", fontSize: "0.62rem" }}
+                >
+                  Sourced on page
+                </Typography>
+                <Typography
+                  sx={{
+                    fontSize: "1.25rem",
+                    fontWeight: 600,
+                    color: "success.main",
+                    lineHeight: 1.1,
+                  }}
+                >
+                  {sourcedCount}
+                </Typography>
+              </Box>
+              <Box sx={{ textAlign: "right" }}>
+                <Typography
+                  variant="overline"
+                  sx={{ color: "text.secondary", fontSize: "0.62rem" }}
+                >
+                  To go
+                </Typography>
+                <Typography
+                  sx={{
+                    fontSize: "1.25rem",
+                    fontWeight: 600,
+                    color: "error.main",
+                    lineHeight: 1.1,
+                  }}
+                >
+                  {rows.length - sourcedCount}
+                </Typography>
+              </Box>
+            </Stack>
+          </Stack>
+        </Box>
 
-      <AssignConfirmDialog
-        open={Boolean(pending)}
-        vendor={pending?.vendor}
-        rows={pending?.rows ?? []}
-        busy={busy}
-        onCancel={() => setPending(null)}
-        onConfirm={(mode) => commitAssign(pending.vendor, pending.rows, mode)}
-      />
+        <SourcingToolbar
+          filters={base}
+          onChange={setBase}
+          clients={clients}
+          serviceLines={serviceLines}
+          searchText={searchText}
+          onSearchText={setSearchText}
+          urgentCount={urgentCount}
+          onReset={() => {
+            setSearchText("");
+            setBase(DEFAULT_FILTERS);
+            setSelected(new Set());
+          }}
+        />
 
-      <SourcingPanel
-        open={Boolean(openRow)}
-        row={openRow}
-        siteRows={siteRows}
-        userId={user?.id}
-        onClose={() => setOpenRow(null)}
-        onRowsChanged={patchRows}
-      />
+        {error && (
+          <Alert severity="error" sx={{ m: 2 }}>
+            {error}
+          </Alert>
+        )}
 
-      <Snackbar
-        open={Boolean(toast)}
-        autoHideDuration={4000}
-        onClose={() => setToast(null)}
-        message={toast}
-        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-      />
-    </Box>
+        <SourcingGrid
+          rows={rows}
+          loading={loading}
+          sort={base.sort}
+          dir={base.dir}
+          onSort={handleSort}
+          onOpenRow={setOpenRow}
+          selected={selected}
+          onToggleRow={toggleRow}
+          onToggleAll={toggleAll}
+          onAssignInline={handleAssignInline}
+        />
+
+        {rows.length < total && (
+          <Stack
+            direction="row"
+            spacing={2}
+            alignItems="center"
+            sx={{ px: 2.5, py: 2 }}
+          >
+            <Typography sx={{ fontSize: "0.8rem", color: "text.secondary" }}>
+              Showing {rows.length.toLocaleString()} of {total.toLocaleString()}
+            </Typography>
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => setBase((f) => ({ ...f, limit: f.limit + 100 }))}
+            >
+              Load more
+            </Button>
+          </Stack>
+        )}
+
+        <SourcingBulkBar
+          count={selected.size}
+          selectedRows={selectedRows}
+          onClear={() => setSelected(new Set())}
+          onAssign={handleAssignBulk}
+        />
+
+        <AssignConfirmDialog
+          open={Boolean(pending)}
+          vendor={pending?.vendor}
+          rows={pending?.rows ?? []}
+          busy={busy}
+          onCancel={() => setPending(null)}
+          onConfirm={(mode) => commitAssign(pending.vendor, pending.rows, mode)}
+        />
+
+        <SourcingPanel
+          open={Boolean(openRow)}
+          row={openRow}
+          siteRows={siteRows}
+          userId={user?.id}
+          onClose={() => setOpenRow(null)}
+          onRowsChanged={patchRows}
+        />
+
+        <Snackbar
+          open={Boolean(toast)}
+          autoHideDuration={4000}
+          onClose={() => setToast(null)}
+          message={toast}
+          anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+        />
+      </Box>
+    </>
   );
 }
