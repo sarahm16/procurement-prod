@@ -19,6 +19,37 @@ import { buildLines, itemForUnit, makeRates, toServiceRows } from "./rates.js";
 export const WORK_ORDER_ENTITY_TYPE_ID = 4;
 const num = (v) => (v == null || v === "" ? null : Number(v));
 
+/* ── Photos ───────────────────────────────────────────────────────────── */
+
+const formCache = new Map(); // form id → parsed definition (a form version never changes)
+
+/** A form's photo slots, in form order: [{ key, label, required, section }]. */
+export function photoSlotsOf(form) {
+  if (!form) return [];
+  let def = formCache.get(form.id);
+  if (!def) {
+    try {
+      def = typeof form.definition === "string" ? JSON.parse(form.definition) : form.definition;
+    } catch {
+      def = { sections: [] };
+    }
+    if (form.id != null) formCache.set(form.id, def);
+  }
+  return (def?.sections ?? []).flatMap((s) =>
+    (s.fields ?? [])
+      .filter((f) => f.type === "photo")
+      .map((f) => ({ key: f.key, label: f.label, required: f.required !== false, section: s.title ?? null })),
+  );
+}
+
+/** Required photo slots with no photo yet, as labels. photos: [{ slot }]. */
+export function missingPhotos(form, photos = []) {
+  const have = new Set(photos.map((p) => p.slot));
+  return photoSlotsOf(form)
+    .filter((s) => s.required && !have.has(s.key))
+    .map((s) => s.label);
+}
+
 export class ProgramWorkOrderError extends Error {
   constructor(status, message, extra = {}) {
     super(message);
@@ -133,7 +164,11 @@ export async function loadProgramWorkOrder(prisma, workOrderId) {
     }),
     prisma.equipmentRecords.findMany({
       where: { program_work_order_id: pwo.id },
-      include: { Equipment: { select: EQUIPMENT_SELECT }, _count: { select: { Photos: true } } },
+      include: {
+        Equipment: { select: EQUIPMENT_SELECT },
+        Photos: { select: { slot: true } },
+        Form: { select: { id: true, definition: true } },
+      },
       orderBy: { id: "asc" },
     }),
     itemIds.length ? prisma.rateItemSitePrices.findMany({ where: { site_id: wo.site_id, rate_item_id: { in: itemIds } } }) : [],
@@ -248,7 +283,10 @@ export async function loadProgramWorkOrder(prisma, workOrderId) {
       status: r.status,
       removed_reason: r.removed_reason,
       completed_at: r.completed_at,
-      photos: r._count.Photos,
+      photos: r.Photos.length,
+      // Required photo slots for this unit's form, and the ones still empty.
+      photo_slots: photoSlotsOf(r.Form).filter((s) => s.required).length,
+      missing_photos: r.status === "removed" ? [] : missingPhotos(r.Form, r.Photos),
       rate_item_id: r.rate_item_id,
       line: byId.get(r.rate_item_id)?.label ?? null,
       client_rate: r.client_rate,

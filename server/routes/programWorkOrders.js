@@ -32,6 +32,8 @@
  * Single work orders are created by POST /api/workorders with program_id (see CHANGES.md).
  */
 import { Router } from "express";
+import multer from "multer";
+import { uploadToBlob } from "../services/blob/uploadToBlob.js";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { dateText, listText, logActivities, logActivity, moneyText } from "../utils/logActivity.js";
 import {
@@ -40,8 +42,20 @@ import {
   attachProgram,
   checkProgramFor,
   loadProgramWorkOrder,
+  missingPhotos,
+  photoSlotsOf,
   programMsaTerms,
 } from "../services/programs/programWorkOrders.js";
+
+// Unit photos go in the same Azure container as work order attachments.
+const PHOTOS_CONTAINER = "workorder-attachments";
+const PHOTO_MAX_MB = 25;
+const PHOTOS_PER_UPLOAD = 10;
+const photoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: PHOTO_MAX_MB * 1024 * 1024, files: PHOTOS_PER_UPLOAD },
+  fileFilter: (req, file, cb) => cb(null, /^image\//.test(file.mimetype)),
+});
 
 const SITE_ENTITY_TYPE_ID = 2;
 const AMOUNT_MAX = 100000;
@@ -594,6 +608,24 @@ export default function programWorkOrdersRouter(prisma) {
       });
       if (!rec) throw new ProgramWorkOrderError(404, "Unit not found on this work order");
       if (rec.status === status) return view(res, woId);
+
+      // Marking a unit done without its required photos needs a second
+      // click: { confirm_missing_photos: true }. Ops can go ahead (the vendor
+      // may have sent them another way), but not by accident.
+      if (status === "complete" && !req.body.confirm_missing_photos) {
+        const full = await prisma.equipmentRecords.findUnique({
+          where: { id: recordId },
+          include: { Photos: { select: { slot: true } }, Form: { select: { id: true, definition: true } } },
+        });
+        const missing = missingPhotos(full.Form, full.Photos);
+        if (missing.length) {
+          return res.status(409).json({
+            error: `${rec.Equipment.barcode} is missing photos: ${missing.join(", ")}`,
+            needs_confirm: true,
+            missing_photos: missing,
+          });
+        }
+      }
       const reason = trim(req.body.removed_reason) || null;
       if (status === "removed" && !reason) throw new ProgramWorkOrderError(400, "Say why the unit is being removed", { field: "removed_reason" });
       if (reason && reason.length > 300) throw new ProgramWorkOrderError(400, "Keep the reason under 300 characters", { field: "removed_reason" });
@@ -621,7 +653,9 @@ export default function programWorkOrdersRouter(prisma) {
         }
         const action =
           status === "complete"
-            ? `Marked unit ${barcode} complete`
+            ? req.body.confirm_missing_photos
+              ? `Marked unit ${barcode} complete without all its photos`
+              : `Marked unit ${barcode} complete`
             : status === "removed"
               ? `Removed unit ${barcode}: ${reason}`
               : rec.status === "removed"
@@ -640,6 +674,150 @@ export default function programWorkOrdersRouter(prisma) {
       await view(res, woId);
     } catch (e) {
       fail(res, e, "updating a unit");
+    }
+  });
+
+  /* ── Unit photos ─────────────────────────────────────────────────────── */
+
+  /** The unit's record with its form and photos, or a 404. */
+  const unitFor = async (pwo, recordId) => {
+    const rec = await prisma.equipmentRecords.findFirst({
+      where: { id: recordId, program_work_order_id: pwo.id },
+      include: {
+        Equipment: { select: { id: true, barcode: true, make: true, model: true, location: true } },
+        Form: { select: { id: true, name: true, definition: true } },
+        Photos: { orderBy: { id: "asc" } },
+      },
+    });
+    if (!rec) throw new ProgramWorkOrderError(404, "Unit not found on this work order");
+    return rec;
+  };
+
+  const photoView = async (pwo, recordId, locked) => {
+    const rec = await unitFor(pwo, recordId);
+    const [employees, vendorUsers] = await Promise.all([
+      prisma.employees.findMany({
+        where: { id: { in: [...new Set(rec.Photos.map((p) => p.uploaded_by).filter(Boolean))] } },
+        select: { id: true, name: true },
+      }),
+      prisma.vendorUsers.findMany({
+        where: { id: { in: [...new Set(rec.Photos.map((p) => p.uploaded_by_vendor_user_id).filter(Boolean))] } },
+        select: { id: true, name: true },
+      }),
+    ]);
+    const who = (p) =>
+      p.uploaded_by_vendor_user_id
+        ? { name: vendorUsers.find((u) => u.id === p.uploaded_by_vendor_user_id)?.name ?? "The vendor", by_vendor: true }
+        : { name: employees.find((e) => e.id === p.uploaded_by)?.name ?? null, by_vendor: false };
+    const photo = (p) => ({
+      id: p.id,
+      slot: p.slot,
+      url: p.blob_url,
+      file_name: p.file_name,
+      created_at: p.created_at,
+      uploaded_by: who(p).name,
+      by_vendor: who(p).by_vendor,
+    });
+    const slots = photoSlotsOf(rec.Form);
+    const keys = new Set(slots.map((s) => s.key));
+    return {
+      unit: { id: rec.id, barcode: rec.Equipment.barcode, make: rec.Equipment.make, model: rec.Equipment.model, location: rec.Equipment.location, status: rec.status },
+      form: rec.Form?.name ?? null,
+      locked,
+      slots: slots.map((s) => ({ ...s, photos: rec.Photos.filter((p) => p.slot === s.key).map(photo) })),
+      // Photos in a slot the form no longer has (an older form version).
+      other: rec.Photos.filter((p) => !keys.has(p.slot)).map(photo),
+      missing: missingPhotos(rec.Form, rec.Photos),
+    };
+  };
+
+  /** A program work order for reading (finance included). */
+  const readable = async (workOrderId) => {
+    const pwo = await prisma.programWorkOrders.findUnique({
+      where: { work_order_id: workOrderId },
+      include: { WorkOrder: { select: { id: true, phase: true } } },
+    });
+    if (!pwo) throw new ProgramWorkOrderError(404, "This isn't a program work order");
+    return pwo;
+  };
+
+  router.get("/:workOrderId/units/:recordId/photos", async (req, res) => {
+    try {
+      const pwo = await readable(idParam(req.params.workOrderId));
+      res.json(await photoView(pwo, idParam(req.params.recordId), pwo.WorkOrder.phase === "finance"));
+    } catch (e) {
+      fail(res, e, "loading unit photos");
+    }
+  });
+
+  // multipart: files (1–10 images), slot, user_id
+  router.post("/:workOrderId/units/:recordId/photos", (req, res, next) => {
+    photoUpload.array("files", PHOTOS_PER_UPLOAD)(req, res, (err) => {
+      if (!err) return next();
+      const tooBig = err.code === "LIMIT_FILE_SIZE";
+      res.status(400).json({
+        error: tooBig ? `Each photo has to be under ${PHOTO_MAX_MB} MB` : err.code === "LIMIT_FILE_COUNT" ? `Up to ${PHOTOS_PER_UPLOAD} photos at a time` : "Couldn't read the upload",
+      });
+    });
+  }, async (req, res) => {
+    const userId = requireUser(req, res);
+    if (!userId) return;
+    const woId = idParam(req.params.workOrderId);
+    const recordId = idParam(req.params.recordId);
+    try {
+      const pwo = await editable(woId);
+      const rec = await unitFor(pwo, recordId);
+      if (rec.status === "removed") throw new ProgramWorkOrderError(400, "This unit was removed. Put it back first.");
+      const slot = photoSlotsOf(rec.Form).find((s) => s.key === req.body?.slot);
+      if (!slot) throw new ProgramWorkOrderError(400, "Pick which photo this is");
+      const files = req.files ?? [];
+      if (!files.length) throw new ProgramWorkOrderError(400, "Choose a photo (JPG, PNG or HEIC)");
+
+      const saved = [];
+      for (const file of files) {
+        const safe = file.originalname.replace(/[^\w.\-]/g, "_");
+        const path = `workorders/${woId}/units/${rec.id}/${slot.key}/${Date.now()}-${safe}`;
+        const url = await uploadToBlob(PHOTOS_CONTAINER, file.buffer, path, file.mimetype);
+        saved.push({ record_id: rec.id, slot: slot.key, blob_url: url, file_name: file.originalname.slice(0, 255), content_type: file.mimetype, uploaded_by: userId });
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.equipmentRecordPhotos.createMany({ data: saved });
+        await logActivity(tx, {
+          entityTypeId: WORK_ORDER_ENTITY_TYPE_ID,
+          entityId: woId,
+          userId,
+          action: `Uploaded ${saved.length === 1 ? "a photo" : `${saved.length} photos`} for unit ${rec.Equipment.barcode}: ${slot.label}`,
+        });
+      });
+      res.status(201).json(await photoView(pwo, rec.id, false));
+    } catch (e) {
+      fail(res, e, "uploading unit photos");
+    }
+  });
+
+  router.delete("/:workOrderId/units/:recordId/photos/:photoId", async (req, res) => {
+    const userId = requireUser(req, res);
+    if (!userId) return;
+    const woId = idParam(req.params.workOrderId);
+    try {
+      const pwo = await editable(woId);
+      const rec = await unitFor(pwo, idParam(req.params.recordId));
+      const photo = rec.Photos.find((p) => p.id === idParam(req.params.photoId));
+      if (!photo) throw new ProgramWorkOrderError(404, "Photo not found");
+      const label = photoSlotsOf(rec.Form).find((s) => s.key === photo.slot)?.label ?? photo.slot;
+      await prisma.$transaction(async (tx) => {
+        // The file stays in storage; only the link to it goes.
+        await tx.equipmentRecordPhotos.delete({ where: { id: photo.id } });
+        await logActivity(tx, {
+          entityTypeId: WORK_ORDER_ENTITY_TYPE_ID,
+          entityId: woId,
+          userId,
+          action: `Deleted a ${label} photo from unit ${rec.Equipment.barcode}`,
+        });
+      });
+      res.json(await photoView(pwo, rec.id, false));
+    } catch (e) {
+      fail(res, e, "deleting a unit photo");
     }
   });
 

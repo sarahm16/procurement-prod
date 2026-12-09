@@ -49,6 +49,7 @@ import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import PhotoCameraOutlinedIcon from "@mui/icons-material/PhotoCameraOutlined";
 import useAuthenticatedUser from "../../*/hooks/useAuthenticatedUser";
+import UnitPhotosDialog from "./UnitPhotosDialog";
 import { ProgramRatesTable, ratesSubtitle, useProgramChanges } from "./ProgramRates";
 import { UNIT_STATUS, apiError, entryQty, fmtDay, money, qty, todayIso } from "./pwoUtils";
 
@@ -403,7 +404,7 @@ function AddUnitDialog({ open, onClose, data, onSave }) {
   );
 }
 
-function Units({ data, onChange, user }) {
+function Units({ data, onChange, reload, user }) {
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
   const [menu, setMenu] = useState(null); // { anchor, unit }
@@ -411,6 +412,8 @@ function Units({ data, onChange, user }) {
   const [reason, setReason] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
+  const [photosFor, setPhotosFor] = useState(null); // unit
+  const [confirmDone, setConfirmDone] = useState(null); // { unit, missing }
   const base = `/api/program-work-orders/${data.work_order_id}/units`;
 
   const units = data.units;
@@ -426,13 +429,18 @@ function Units({ data, onChange, user }) {
       (!q.trim() || [u.barcode, u.make, u.model, u.serial_number, u.location].some((v) => v?.toLowerCase().includes(q.trim().toLowerCase()))),
   );
 
-  const setStatus = async (unit, status, removed_reason) => {
+  const setStatus = async (unit, status, removed_reason, extra = {}) => {
     setError("");
     try {
-      const { data: out } = await axios.patch(`${base}/${unit.id}`, { status, removed_reason, user_id: user?.id });
+      const { data: out } = await axios.patch(`${base}/${unit.id}`, { status, removed_reason, user_id: user?.id, ...extra });
       onChange(out);
       return true;
     } catch (e) {
+      // Required photos missing: ask before marking it done anyway.
+      if (e.response?.status === 409 && e.response.data?.needs_confirm) {
+        setConfirmDone({ unit, missing: e.response.data.missing_photos ?? [] });
+        return false;
+      }
       setError(apiError(e, "Couldn't update the unit"));
       return false;
     }
@@ -531,9 +539,23 @@ function Units({ data, onChange, user }) {
                         <Tooltip title={u.status === "removed" ? u.removed_reason ?? "" : u.completed_at ? `Done ${fmtDay(u.completed_at)}` : ""}>
                           <Chip size="small" label={UNIT_STATUS[u.status]?.label ?? u.status} color={UNIT_STATUS[u.status]?.color ?? "default"} variant={u.status === "open" ? "outlined" : "filled"} />
                         </Tooltip>
-                        {u.photos > 0 && (
-                          <Tooltip title={`${u.photos} photo${u.photos === 1 ? "" : "s"}`}>
-                            <PhotoCameraOutlinedIcon fontSize="small" sx={{ color: "text.secondary" }} />
+                        {(u.photo_slots > 0 || u.photos > 0) && (
+                          <Tooltip
+                            title={
+                              u.missing_photos?.length
+                                ? `Still needed: ${u.missing_photos.join(", ")}`
+                                : `${u.photos} photo${u.photos === 1 ? "" : "s"}`
+                            }
+                          >
+                            <Chip
+                              size="small"
+                              variant="outlined"
+                              icon={<PhotoCameraOutlinedIcon sx={{ fontSize: 16 }} />}
+                              label={u.photo_slots > 0 ? `${u.photo_slots - (u.missing_photos?.length ?? 0)}/${u.photo_slots}` : u.photos}
+                              color={u.status !== "removed" && u.missing_photos?.length ? "warning" : "default"}
+                              onClick={() => setPhotosFor(u)}
+                              aria-label={`Photos for ${u.barcode}`}
+                            />
                           </Tooltip>
                         )}
                       </Stack>
@@ -559,6 +581,7 @@ function Units({ data, onChange, user }) {
       )}
 
       <Menu anchorEl={menu?.anchor} open={Boolean(menu)} onClose={() => setMenu(null)}>
+        <MenuItem onClick={() => { setPhotosFor(menu.unit); setMenu(null); }}>Photos…</MenuItem>
         {menu?.unit.status === "open" && (
           <MenuItem onClick={() => { setStatus(menu.unit, "complete"); setMenu(null); }}>Mark done</MenuItem>
         )}
@@ -572,6 +595,49 @@ function Units({ data, onChange, user }) {
           <MenuItem onClick={() => { setStatus(menu.unit, "open"); setMenu(null); }}>Put back</MenuItem>
         )}
       </Menu>
+
+      <UnitPhotosDialog
+        workOrderId={data.work_order_id}
+        unit={photosFor}
+        open={Boolean(photosFor)}
+        onClose={() => setPhotosFor(null)}
+        onChanged={reload}
+      />
+
+      <Dialog open={Boolean(confirmDone)} onClose={() => setConfirmDone(null)} fullWidth maxWidth="xs">
+        <DialogTitle>Mark {confirmDone?.unit.barcode} done without its photos?</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2" sx={{ mb: 1 }}>
+            Still missing: <strong>{confirmDone?.missing.join(", ")}</strong>.
+          </Typography>
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
+            If the vendor sent them another way, upload them first. The activity log notes it was marked done without them.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            onClick={() => {
+              setPhotosFor(confirmDone.unit);
+              setConfirmDone(null);
+            }}
+          >
+            Upload photos
+          </Button>
+          <Box sx={{ flex: 1 }} />
+          <Button onClick={() => setConfirmDone(null)}>Cancel</Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={async () => {
+              const u = confirmDone.unit;
+              setConfirmDone(null);
+              await setStatus(u, "complete", undefined, { confirm_missing_photos: true });
+            }}
+          >
+            Mark done
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog open={Boolean(removing)} onClose={() => setRemoving(null)} fullWidth maxWidth="xs">
         <DialogTitle>Remove unit {removing?.barcode}?</DialogTitle>
@@ -661,7 +727,7 @@ export default function WorkOrderProgramTab({ workOrderId, vendorId }) {
       </Section>
       <Billing data={data} />
       <Hours data={data} onChange={setData} user={user} />
-      {data.program.uses_equipment && <Units data={data} onChange={setData} user={user} />}
+      {data.program.uses_equipment && <Units data={data} onChange={setData} reload={load} user={user} />}
     </Stack>
   );
 }
