@@ -119,6 +119,7 @@ const EQUIPMENT_SELECT = {
   model: true,
   serial_number: true,
   tonnage: true,
+  manufacture_year: true,
   location: true,
   status: true,
 };
@@ -279,6 +280,7 @@ export async function loadProgramWorkOrder(prisma, workOrderId) {
       model: r.Equipment.model,
       serial_number: r.Equipment.serial_number,
       tonnage: num(r.Equipment.tonnage),
+      manufacture_year: r.Equipment.manufacture_year ?? null,
       location: r.Equipment.location,
       status: r.status,
       removed_reason: r.removed_reason,

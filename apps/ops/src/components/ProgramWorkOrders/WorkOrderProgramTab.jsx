@@ -404,6 +404,82 @@ function AddUnitDialog({ open, onClose, data, onSave }) {
   );
 }
 
+const EDIT_FIELDS = ["barcode", "tonnage", "make", "model", "serial_number", "manufacture_year", "location"];
+
+/**
+ * Fix a unit's details: barcode, tonnage, make, model, serial, year, location.
+ * They're the unit's own, so they carry to later rounds too.
+ */
+function EditUnitDialog({ unit, data, onClose, onSave }) {
+  const [form, setForm] = useState({});
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState({ text: "", field: null });
+  useEffect(() => {
+    if (unit) {
+      setForm(Object.fromEntries(EDIT_FIELDS.map((k) => [k, unit[k] == null ? "" : String(unit[k])])));
+      setError({ text: "", field: null });
+    }
+  }, [unit]);
+  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const changed = unit ? EDIT_FIELDS.filter((k) => (form[k] ?? "").trim() !== (unit[k] == null ? "" : String(unit[k]))) : [];
+  const save = async () => {
+    setSaving(true);
+    setError({ text: "", field: null });
+    try {
+      await onSave(Object.fromEntries(changed.map((k) => [k, form[k].trim()])));
+      onClose();
+    } catch (e) {
+      setError({ text: apiError(e, "Couldn't save the unit"), field: e.response?.data?.field ?? null });
+    } finally {
+      setSaving(false);
+    }
+  };
+  const field = (k) => ({ value: form[k] ?? "", onChange: set(k), error: error.field === k });
+  return (
+    <Dialog open={Boolean(unit)} onClose={saving ? undefined : onClose} fullWidth maxWidth="xs">
+      <DialogTitle>
+        Edit unit <Box component="span" sx={{ fontFamily: "monospace" }}>{unit?.barcode}</Box>
+      </DialogTitle>
+      <DialogContent dividers>
+        <Stack spacing={2}>
+          {error.text && <Alert severity="error">{error.text}</Alert>}
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
+            These are the unit's own details, so a fix carries to later rounds too.
+          </Typography>
+          <TextField label="Barcode" {...field("barcode")} required inputProps={{ maxLength: 50 }} />
+          {data.program.has_tonnage && (
+            <TextField
+              label="Tonnage"
+              {...field("tonnage")}
+              autoFocus={unit?.tonnage == null}
+              inputProps={{ inputMode: "decimal" }}
+              InputProps={{ endAdornment: <InputAdornment position="end">tons</InputAdornment> }}
+              helperText="Sets which line the unit bills under"
+            />
+          )}
+          <Stack direction="row" spacing={1.5}>
+            <TextField label="Make" {...field("make")} sx={{ flex: 1 }} />
+            <TextField label="Model" {...field("model")} sx={{ flex: 1 }} />
+          </Stack>
+          <Stack direction="row" spacing={1.5}>
+            <TextField label="Serial number" {...field("serial_number")} sx={{ flex: 2 }} />
+            <TextField label="Year" {...field("manufacture_year")} inputProps={{ inputMode: "numeric", maxLength: 4 }} sx={{ flex: 1 }} />
+          </Stack>
+          <TextField label="Location" {...field("location")} placeholder="Roof, northeast corner" />
+        </Stack>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={saving}>
+          Cancel
+        </Button>
+        <Button variant="contained" onClick={save} disabled={saving || !changed.length || !form.barcode?.trim()}>
+          {saving ? "Saving…" : "Save"}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 function Units({ data, onChange, reload, user }) {
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
@@ -413,6 +489,7 @@ function Units({ data, onChange, reload, user }) {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   const [photosFor, setPhotosFor] = useState(null); // unit
+  const [editing, setEditing] = useState(null); // unit
   const [confirmDone, setConfirmDone] = useState(null); // { unit, missing }
   const base = `/api/program-work-orders/${data.work_order_id}/units`;
 
@@ -532,7 +609,18 @@ function Units({ data, onChange, reload, user }) {
                         </Typography>
                       )}
                     </TableCell>
-                    {data.program.has_tonnage && <TableCell align="right">{u.tonnage ?? <Box component="span" sx={{ color: "warning.main" }}>?</Box>}</TableCell>}
+                    {data.program.has_tonnage && (
+                      <TableCell align="right">
+                        {u.tonnage ??
+                          (!data.locked && u.status !== "removed" ? (
+                            <Button size="small" color="warning" onClick={() => setEditing(u)} sx={{ minWidth: 0, px: 0.75 }}>
+                              Add
+                            </Button>
+                          ) : (
+                            <Box component="span" sx={{ color: "warning.main" }}>?</Box>
+                          ))}
+                      </TableCell>
+                    )}
                     <TableCell>{u.status === "removed" ? "—" : u.line ?? <Box component="span" sx={{ color: "warning.main" }}>Can't price yet</Box>}</TableCell>
                     <TableCell>
                       <Stack direction="row" spacing={0.75} alignItems="center">
@@ -582,6 +670,9 @@ function Units({ data, onChange, reload, user }) {
 
       <Menu anchorEl={menu?.anchor} open={Boolean(menu)} onClose={() => setMenu(null)}>
         <MenuItem onClick={() => { setPhotosFor(menu.unit); setMenu(null); }}>Photos…</MenuItem>
+        {menu?.unit.status !== "removed" && (
+          <MenuItem onClick={() => { setEditing(menu.unit); setMenu(null); }}>Edit details…</MenuItem>
+        )}
         {menu?.unit.status === "open" && (
           <MenuItem onClick={() => { setStatus(menu.unit, "complete"); setMenu(null); }}>Mark done</MenuItem>
         )}
@@ -595,6 +686,16 @@ function Units({ data, onChange, reload, user }) {
           <MenuItem onClick={() => { setStatus(menu.unit, "open"); setMenu(null); }}>Put back</MenuItem>
         )}
       </Menu>
+
+      <EditUnitDialog
+        unit={editing}
+        data={data}
+        onClose={() => setEditing(null)}
+        onSave={async (changes) => {
+          const { data: out } = await axios.patch(`${base}/${editing.id}/details`, { ...changes, user_id: user?.id });
+          onChange(out);
+        }}
+      />
 
       <UnitPhotosDialog
         workOrderId={data.work_order_id}

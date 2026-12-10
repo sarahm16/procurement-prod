@@ -677,6 +677,74 @@ export default function programWorkOrdersRouter(prisma) {
     }
   });
 
+  /* ── Editing a unit's details ───────────────────────────────────────── */
+
+  // body: any of { barcode, make, model, serial_number, tonnage, manufacture_year, location, user_id }.
+  // These are the unit's own details (Equipment), so a fix carries to later
+  // rounds. A tonnage change moves the unit to the right line straight away.
+  router.patch("/:workOrderId/units/:recordId/details", async (req, res) => {
+    const userId = requireUser(req, res);
+    if (!userId) return;
+    const woId = idParam(req.params.workOrderId);
+    const recordId = idParam(req.params.recordId);
+    const body = req.body ?? {};
+    try {
+      const pwo = await editable(woId);
+      const rec = await prisma.equipmentRecords.findFirst({
+        where: { id: recordId, program_work_order_id: pwo.id },
+        include: { Equipment: true },
+      });
+      if (!rec) throw new ProgramWorkOrderError(404, "Unit not found on this work order");
+      if (rec.status === "removed") throw new ProgramWorkOrderError(400, "This unit was removed. Put it back first.");
+      const unit = rec.Equipment;
+
+      const LABELS = { barcode: "barcode", make: "make", model: "model", serial_number: "serial number", tonnage: "tonnage", manufacture_year: "year", location: "location" };
+      const MAX = { barcode: 50, make: 100, model: 100, serial_number: 100, location: 200 };
+      const data = {};
+      for (const k of Object.keys(LABELS)) {
+        if (!(k in body)) continue;
+        let v = trim(body[k]);
+        if (v === "" || v == null) v = null;
+        if (k === "barcode" && !v) throw new ProgramWorkOrderError(400, "The barcode can't be empty", { field: k });
+        if (k === "tonnage" && v != null) {
+          v = Number(v);
+          if (!(Number.isFinite(v) && v >= 0 && v < 10000)) throw new ProgramWorkOrderError(400, "Tonnage must be a number", { field: k });
+        }
+        if (k === "manufacture_year" && v != null) {
+          v = Number(v);
+          const max = new Date().getFullYear() + 1;
+          if (!(Number.isInteger(v) && v >= 1950 && v <= max)) throw new ProgramWorkOrderError(400, `Year must be between 1950 and ${max}`, { field: k });
+        }
+        if (MAX[k] && v && v.length > MAX[k]) throw new ProgramWorkOrderError(400, `Keep the ${LABELS[k]} under ${MAX[k]} characters`, { field: k });
+        const before = k === "tonnage" ? (unit.tonnage == null ? null : Number(unit.tonnage)) : unit[k] ?? null;
+        if (v !== before) data[k] = v;
+      }
+      if (!Object.keys(data).length) return view(res, woId);
+
+      if (data.barcode) {
+        const clash = await prisma.equipment.findUnique({
+          where: { site_id_barcode: { site_id: unit.site_id, barcode: data.barcode } },
+          select: { id: true },
+        });
+        if (clash && clash.id !== unit.id) throw new ProgramWorkOrderError(409, `Another unit at this site already has barcode ${data.barcode}`, { field: "barcode" });
+      }
+
+      const show = (k, v) => (v == null ? "blank" : k === "tonnage" ? `${v} tons` : String(v));
+      const changes = Object.entries(data).map(([k, v]) => `${LABELS[k]} to ${show(k, v)}`);
+      await prisma.$transaction(async (tx) => {
+        await tx.equipment.update({ where: { id: unit.id }, data });
+        await tx.equipmentRecords.update({ where: { id: rec.id }, data: { updated_by: userId } });
+        await logActivities(tx, [
+          { entityTypeId: WORK_ORDER_ENTITY_TYPE_ID, entityId: woId, userId, action: `Updated unit ${unit.barcode}: ${changes.join(", ")}` },
+          { entityTypeId: SITE_ENTITY_TYPE_ID, entityId: unit.site_id, userId, action: `Updated unit ${unit.barcode}: ${changes.join(", ")}` },
+        ]);
+      });
+      await view(res, woId);
+    } catch (e) {
+      fail(res, e, "updating a unit");
+    }
+  });
+
   /* ── Unit photos ─────────────────────────────────────────────────────── */
 
   /** The unit's record with its form and photos, or a 404. */
