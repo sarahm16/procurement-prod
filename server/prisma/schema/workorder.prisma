@@ -37,6 +37,7 @@ model WorkOrders {
   Services             WorkOrderServices[]
   VendorUpdates        WorkOrderVendorUpdates[]
   MobilizationFees     WorkOrderMobilizationFees[]
+  QuickBooksDocs  WorkOrderQuickBooksDocs[]
 }
 
 model WorkOrderStatuses {

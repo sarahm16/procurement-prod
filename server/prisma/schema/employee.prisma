@@ -32,7 +32,8 @@ model Employees {
   ProgramsCreated         WorkOrderPrograms[] @relation("ProgramCreatedBy")
   ProgramRoundsCreated    ProgramRounds[]     @relation("ProgramRoundCreatedBy")
   WorkEntriesEntered      WorkEntries[]       @relation("WorkEntryEnteredBy")
-
+  QuickBooksDocsCreated   WorkOrderQuickBooksDocs[] @relation("QuickBooksDocCreatedBy")
+  QuickBooksDefaultsSaved QuickBooksTradeDefaults[] @relation("QuickBooksTradeDefaultsUpdatedBy")
 }
 
 model InternalRoles {

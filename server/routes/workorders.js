@@ -46,6 +46,7 @@ import {
   ReleaseError,
   pullBackForVendorChange,
 } from "../services/workOrderRelease.js";
+import { registerAccountingRoutes } from "./workOrderAccountingRoutes.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -212,6 +213,7 @@ export default function workordersRouter(prisma) {
   const router = Router();
   registerMobilizationFeeRoutes(router, prisma);
   registerReleaseRoutes(router, prisma); // ── Release to vendor ──
+  registerAccountingRoutes(router, prisma);
 
   // GET /api/workorders
   router.get("/", async (req, res) => {

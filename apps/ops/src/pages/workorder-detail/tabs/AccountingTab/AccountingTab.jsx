@@ -6,8 +6,10 @@
 //   ─ External Service Portal     ─ Lien Release
 //                                 ─ Vendor Bills            one per vendor
 //
-// The QuickBooks cards are laid out with the real client, site and vendor
-// names, but their buttons are off until the QuickBooks code is wired in.
+// The invoice and bill cards create, link and track QuickBooks documents
+// (QuickBooksDocCards.jsx). Opening this tab checks QuickBooks for payments
+// and moves the finance status: invoice + every bill → Invoiced / Billed,
+// invoice paid → Client Paid.
 //
 // Who sees what:
 //   parent / standalone   everything; bills are one per child vendor
@@ -20,7 +22,6 @@ import {
   Button,
   Chip,
   Link,
-  TextField,
   Tooltip,
   Typography,
   alpha,
@@ -28,9 +29,7 @@ import {
 } from "@mui/material";
 import AccountBalanceOutlinedIcon from "@mui/icons-material/AccountBalanceOutlined";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
-import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import GavelOutlinedIcon from "@mui/icons-material/GavelOutlined";
-import RequestQuoteOutlinedIcon from "@mui/icons-material/RequestQuoteOutlined";
 import LanguageOutlinedIcon from "@mui/icons-material/LanguageOutlined";
 import PaidOutlinedIcon from "@mui/icons-material/PaidOutlined";
 import RadioButtonUncheckedIcon from "@mui/icons-material/RadioButtonUnchecked";
@@ -48,8 +47,9 @@ import {
   useWorkOrderSite,
 } from "../../WorkOrderDetailProvider";
 import { fmtMoney, jobTotals, marginColor } from "../../finance";
+import { BillsCard, InvoiceCard, useAccounting } from "./QuickBooksDocCards";
 
-const LATER = "Comes with the QuickBooks connection";
+const LATER = "Coming soon";
 
 const SoonChip = () => (
   <Chip
@@ -281,38 +281,6 @@ function PreCheckCard({ records }) {
   );
 }
 
-function InvoiceCard({ parent, client }) {
-  return (
-    <SectionCard
-      title="Client Invoice"
-      icon={<ReceiptLongOutlinedIcon />}
-      badge={parent ? null : <SoonChip />}
-    >
-      {parent ? (
-        <Typography sx={{ fontSize: "0.85rem", color: "text.secondary" }}>
-          The client is invoiced once for the whole job, on the parent{" "}
-          <Link component={RouterLink} to={`/workorders/${parent.id}`}>
-            {parent.work_order_number}
-          </Link>
-          .
-        </Typography>
-      ) : (
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-            <LaterButton variant="contained" startIcon={<ReceiptLongOutlinedIcon />}>
-              Create Invoice
-            </LaterButton>
-            <Typography sx={{ fontSize: "0.8rem", color: "text.secondary" }}>
-              Send {client ? `${client}'s` : "the client's"} invoice through QuickBooks
-            </Typography>
-          </Box>
-          <LinkFallback label="QuickBooks invoice link" />
-        </Box>
-      )}
-    </SectionCard>
-  );
-}
-
 function LienReleaseCard() {
   return (
     <SectionCard title="Lien Release" icon={<GavelOutlinedIcon />} badge={<SoonChip />}>
@@ -320,75 +288,6 @@ function LienReleaseCard() {
         <LaterButton>Review &amp; Send Lien Release</LaterButton>
       </Box>
     </SectionCard>
-  );
-}
-
-function BillsCard({ bills }) {
-  return (
-    <SectionCard
-      title={bills.length > 1 ? "Vendor Bills" : "Vendor Bill"}
-      icon={<RequestQuoteOutlinedIcon />}
-      count={bills.length > 1 ? bills.length : null}
-      badge={<SoonChip />}
-      disablePadding
-    >
-      {bills.length === 0 ? (
-        <Typography sx={{ fontSize: "0.85rem", color: "text.secondary", p: 2 }}>
-          No vendor on this work order.
-        </Typography>
-      ) : (
-        bills.map((b, i) => (
-          <Box
-            key={b.key}
-            sx={{
-              px: 2,
-              py: 1.5,
-              borderTop: i ? 1 : 0,
-              borderColor: "divider",
-              display: "flex",
-              flexDirection: "column",
-              gap: 1.25,
-            }}
-          >
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography sx={{ fontSize: "0.86rem", fontWeight: 600 }} noWrap>
-                  {b.vendor}
-                </Typography>
-                {b.workOrder && (
-                  <Typography sx={{ fontSize: "0.74rem", color: "text.secondary" }}>
-                    {b.workOrder}
-                  </Typography>
-                )}
-              </Box>
-              <Typography
-                sx={{ fontSize: "0.88rem", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}
-              >
-                {fmtMoney(b.amount)}
-              </Typography>
-              <LaterButton variant="contained">Verify &amp; Create Bill</LaterButton>
-            </Box>
-            <LinkFallback label="QuickBooks bill link" />
-          </Box>
-        ))
-      )}
-    </SectionCard>
-  );
-}
-
-/** "Already did it in QuickBooks? Paste the link." — off for now. */
-function LinkFallback({ label }) {
-  return (
-    <Box sx={{ display: "flex", gap: 1 }}>
-      <TextField
-        size="small"
-        fullWidth
-        disabled
-        placeholder={`Already created it? Paste the ${label} here`}
-        sx={{ "& .MuiInputBase-input": { fontSize: "0.82rem" } }}
-      />
-      <LaterButton>Save</LaterButton>
-    </Box>
   );
 }
 
@@ -403,6 +302,9 @@ export default function AccountingTab() {
   const { refresh } = useWorkOrderActions();
 
   const phase = details.phase ?? "ops";
+  // Invoice and bills. A status change made here (or by a payment found in
+  // QuickBooks) reloads the page so the status menu and Finance Status agree.
+  const accounting = useAccounting(linked.workOrderId, { onStatusMoved: refresh });
   const totals = jobTotals({ services, linked });
   const parent = linked.isChild ? linked.parent : null;
 
@@ -498,9 +400,9 @@ export default function AccountingTab() {
             </Alert>
           )}
           <PreCheckCard records={records} />
-          <InvoiceCard parent={parent} client={details.client} />
+          <InvoiceCard accounting={accounting} phase={phase} parent={parent} client={details.client} />
           <LienReleaseCard />
-          <BillsCard bills={bills} />
+          <BillsCard accounting={accounting} phase={phase} />
         </>
       }
     />

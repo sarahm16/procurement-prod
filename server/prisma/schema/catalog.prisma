@@ -33,6 +33,7 @@ model Trades {
   VendorTrades      VendorTrades[]
   WorkOrderServices WorkOrderServices[]
   RateItems         RateItems[]
+  QuickBooksDefaults QuickBooksTradeDefaults?
 }
 
 model Softwares {

@@ -111,7 +111,7 @@ export const faultCode = (body) => {
   return e ? String(e.code ?? e.Code ?? "") : null;
 };
 
-async function qbRequest(method, path, payload, { retried = false } = {}) {
+export async function qbRequest(method, path, payload, { retried = false } = {}) {
   const token = await getAccessToken({ force: retried });
   const res = await fetch(`${apiBase()}${path}`, {
     method,

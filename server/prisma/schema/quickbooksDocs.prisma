@@ -1,0 +1,83 @@
+// prisma/schema/quickbooksDocs.prisma
+//
+// The QuickBooks invoice and vendor bills for each work order, and the
+// QuickBooks fields finance last used for each trade.
+
+/// A QuickBooks invoice or bill tied to a work order. Created from the
+/// Accounting tab, or linked by pasting the QuickBooks link for one made
+/// in QuickBooks directly.
+///
+///   invoice   on a parent or standalone work order (the client is invoiced
+///             once per job)
+///   bill      on the work order that has the vendor: a standalone work order,
+///             or each child of a job
+model WorkOrderQuickBooksDocs {
+  id             Int       @id @default(autoincrement())
+  work_order_id  Int
+  /// "invoice" | "bill"
+  kind           String    @db.VarChar(10)
+  /// The vendor a bill is for (null on an invoice).
+  vendor_id      Int?
+  /// QuickBooks' Id for the Invoice or Bill (the txnId in its link).
+  quickbooks_id  String    @db.VarChar(50)
+  /// Invoice no. / bill no. as it is in QuickBooks.
+  doc_number     String?   @db.VarChar(50)
+  /// "created" here, or "linked" to one made in QuickBooks.
+  source         String    @db.VarChar(10)
+  /// What it came to when created or linked, and what's still owed the last
+  /// time QuickBooks was checked.
+  total          Decimal?  @db.Decimal(12, 2)
+  balance        Decimal?  @db.Decimal(12, 2)
+  /// "Unpaid" | "Partly paid" | "Paid", from the balance.
+  status         String    @default("Unpaid") @db.VarChar(20)
+  paid_at        DateTime?
+  checked_at     DateTime?
+  created_by     Int?
+  created_at     DateTime  @default(now())
+
+  WorkOrder WorkOrders @relation(fields: [work_order_id], references: [id], onUpdate: NoAction)
+  Vendor    Vendors?   @relation(fields: [vendor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  CreatedBy Employees? @relation("QuickBooksDocCreatedBy", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  /// One invoice per work order, one bill per work order (each work order has
+  /// one vendor).
+  @@unique([work_order_id, kind])
+  @@index([quickbooks_id])
+}
+
+/// The QuickBooks fields finance picked last time for a trade, filled in on
+/// the next invoice or bill. Saved every time one is created.
+model QuickBooksTradeDefaults {
+  id               Int       @id @default(autoincrement())
+  trade_id         Int       @unique
+  /// Invoices: Product/Service and Class
+  item_id          String?   @db.VarChar(50)
+  item_name        String?   @db.VarChar(200)
+  class_id         String?   @db.VarChar(50)
+  class_name       String?   @db.VarChar(200)
+  /// Bills: Category (expense account) and Class
+  account_id       String?   @db.VarChar(50)
+  account_name     String?   @db.VarChar(200)
+  bill_class_id    String?   @db.VarChar(50)
+  bill_class_name  String?   @db.VarChar(200)
+  updated_by       Int?
+  updated_at       DateTime  @default(now()) @updatedAt
+
+  Trade     Trades     @relation(fields: [trade_id], references: [id], onUpdate: NoAction)
+  UpdatedBy Employees? @relation("QuickBooksTradeDefaultsUpdatedBy", fields: [updated_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+// ─── Back-relations to add on the existing models ──────────────────────────
+//
+// model WorkOrders {
+//   
+// }
+// model Vendors {
+//   
+// }
+// model Trades {
+//   
+// }
+// model Employees {
+
+// }
