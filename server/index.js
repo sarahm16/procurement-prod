@@ -40,6 +40,9 @@ import dashboardRouter from "./routes/dashboard.js";
 import reportsRouter from "./routes/reports.js";
 import programWorkOrdersRouter from "./routes/programWorkOrders.js";
 import vendorPortalUsersRouter from "./routes/vendorPortalUsers.js";
+import portalWorkOrdersRouter from "./routes/portal/workOrders.js";
+import portalWorkOrderMessagesRouter from "./routes/portal/workOrderMessages.js";
+import portalWorkOrderUnitsRouter from "./routes/portal/workOrderUnits.js";
 
 import prisma from "./db.js";
 
@@ -94,6 +97,16 @@ app.use("/api/dashboard", dashboardRouter(prisma));
 app.use("/api/reports", reportsRouter(prisma));
 app.use("/api/program-work-orders", programWorkOrdersRouter(prisma));
 app.use("/api/vendors/:vendorId/portal-users", vendorPortalUsersRouter(prisma));
+app.use(
+  "/api/portal/work-orders/:id/units",
+  portalWorkOrderUnitsRouter(prisma),
+);
+app.use(
+  "/api/portal/work-orders/:id/messages",
+  portalWorkOrderMessagesRouter(prisma),
+);
+
+app.use("/api/portal/work-orders", portalWorkOrdersRouter(prisma));
 
 // Catch-all LAST — hands everything else to React Router
 // app.get("/*splat", (req, res) => {

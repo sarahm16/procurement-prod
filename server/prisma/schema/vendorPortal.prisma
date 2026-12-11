@@ -28,6 +28,9 @@ model VendorUsers {
   Sessions   VendorSessions[]
   Messages   WorkOrderCommunications[]
 
+    ActivityLog     ActivityLog[]
+  UploadedFiles   WorkOrderAttachments[]
+
   @@index([vendor_id])
 }
 

@@ -5,7 +5,9 @@
 //   await logActivity(tx, {
 //     entityTypeId: 1,          // the record it happened to (vendors 1, sites 2,
 //     entityId: vendor.id,      //   clients 3, work orders 4, contracts 5)
-//     userId,                   // who did it (required)
+//     userId,                   // who did it: an employee id…
+//     vendorUserId,             //   …or, for something a vendor did in the
+//                               //   portal, their portal login id (one is required)
 //     action: "Sent MSA",       // one plain sentence, written for a person
 //   });
 //
@@ -26,18 +28,21 @@ const clip = (s, max = ACTION_MAX) => {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 };
 
-function entryData({ entityTypeId, entityId, userId, action, event }) {
+function entryData({ entityTypeId, entityId, userId, vendorUserId, action, event }) {
   const by = Number(userId);
-  if (!Number.isInteger(by) || by <= 0) {
-    // ActivityLog.changed_by is required. Routes should check user_id up front.
-    throw new Error(`logActivity: userId is required (logging "${action}")`);
+  const vendorBy = Number(vendorUserId);
+  const isId = (n) => Number.isInteger(n) && n > 0;
+  if (!isId(by) && !isId(vendorBy)) {
+    // Someone has to have done it. Routes should check user_id up front.
+    throw new Error(`logActivity: userId or vendorUserId is required (logging "${action}")`);
   }
   const text = clip(action);
   if (!text) throw new Error("logActivity: action is required");
   return {
     entity_type_id: Number(entityTypeId),
     entity_id: Number(entityId),
-    changed_by: by,
+    changed_by: isId(by) ? by : null,
+    vendor_user_id: isId(by) ? null : vendorBy,
     action: text,
     event: event ?? null,
   };
@@ -60,7 +65,10 @@ export function loadActivity(prisma, entityTypeId, entityId) {
   return prisma.activityLog.findMany({
     where: { entity_type_id: Number(entityTypeId), entity_id: Number(entityId) },
     orderBy: [{ changed_at: "desc" }, { id: "desc" }],
-    include: { Employee: { select: { id: true, name: true } } },
+    include: {
+      Employee: { select: { id: true, name: true } },
+      VendorUser: { select: { id: true, name: true, Vendor: { select: { company: true } } } },
+    },
   });
 }
 

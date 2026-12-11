@@ -93,6 +93,10 @@ model WorkOrderAttachments {
   uploaded_by_vendor Boolean    @default(false)
   created_at         DateTime   @default(now())
   WorkOrder          WorkOrders @relation(fields: [work_order_id], references: [id])
+
+    /// The vendor's portal login that uploaded it (vendor uploads only).
+  uploaded_by_vendor_user_id Int?
+  UploadedByVendorUser       VendorUsers? @relation(fields: [uploaded_by_vendor_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 }
 
 model WorkOrderVendorUpdates {
