@@ -20,16 +20,9 @@ async function getGraphToken() {
     return cachedToken.value;
   }
 
-  const { NFC_GRAPH_TENANT_ID, NFC_GRAPH_CLIENT_ID, NFC_GRAPH_CLIENT_SECRET } =
-    process.env;
-  if (
-    !NFC_GRAPH_TENANT_ID ||
-    !NFC_GRAPH_CLIENT_ID ||
-    !NFC_GRAPH_CLIENT_SECRET
-  ) {
-    throw new Error(
-      "Graph mail isn't configured (NFC_GRAPH_* env vars missing)",
-    );
+  const { NFC_GRAPH_TENANT_ID, NFC_GRAPH_CLIENT_ID, NFC_GRAPH_CLIENT_SECRET } = process.env;
+  if (!NFC_GRAPH_TENANT_ID || !NFC_GRAPH_CLIENT_ID || !NFC_GRAPH_CLIENT_SECRET) {
+    throw new Error("Graph mail isn't configured (NFC_GRAPH_* env vars missing)");
   }
 
   const res = await fetch(
@@ -46,9 +39,7 @@ async function getGraphToken() {
     },
   );
   if (!res.ok) {
-    throw new Error(
-      `Graph token request failed: ${res.status} ${await res.text()}`,
-    );
+    throw new Error(`Graph token request failed: ${res.status} ${await res.text()}`);
   }
 
   const data = await res.json();
@@ -59,8 +50,13 @@ async function getGraphToken() {
   return cachedToken.value;
 }
 
-/** Send one HTML email. Throws if Graph refuses it. */
-export async function sendMail({ to, subject, html }) {
+/**
+ * Send one HTML email. Throws if Graph refuses it.
+ *   replyTo      optional address replies should go to (e.g. the vendor who wrote in)
+ *   attachments  optional [{ name, contentType, content: Buffer }]. Graph takes
+ *                about 3 MB in total this way.
+ */
+export async function sendMail({ to, subject, html, replyTo, attachments }) {
   const from = process.env.PORTAL_MAIL_FROM;
   if (!from) throw new Error("PORTAL_MAIL_FROM isn't set");
 
@@ -78,6 +74,15 @@ export async function sendMail({ to, subject, html }) {
           subject,
           body: { contentType: "HTML", content: html },
           toRecipients: [{ emailAddress: { address: to } }],
+          ...(replyTo && { replyTo: [{ emailAddress: { address: replyTo } }] }),
+          ...(attachments?.length && {
+            attachments: attachments.map((a) => ({
+              "@odata.type": "#microsoft.graph.fileAttachment",
+              name: a.name,
+              contentType: a.contentType || "application/octet-stream",
+              contentBytes: Buffer.from(a.content).toString("base64"),
+            })),
+          }),
         },
         saveToSentItems: false,
       }),

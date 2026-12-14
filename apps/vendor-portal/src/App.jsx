@@ -9,17 +9,22 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { PortalLayout, RequireAuth, SignInPage } from "@sarlacc/portal";
 import { PORTAL } from "./config";
+import VendorHelp from "./components/help/VendorHelp";
 import DocumentsPage from "./pages/Documents/DocumentsPage";
 import TeamPage from "./pages/Team/TeamPage";
 import WorkOrdersPage from "./pages/WorkOrders/WorkOrdersPage";
 import WorkOrderPage from "./pages/WorkOrder/WorkOrderPage";
+
+// "Help & support" opens the vendor message form (components/help/VendorHelp).
+// Added here rather than in config.js, which api.js also reads.
+const LAYOUT = { ...PORTAL, help: { ...PORTAL.help, Component: VendorHelp } };
 
 export default function App() {
   return (
     <Routes>
       <Route path="/sign-in" element={<SignInPage config={PORTAL} />} />
       <Route element={<RequireAuth />}>
-        <Route element={<PortalLayout config={PORTAL} />}>
+        <Route element={<PortalLayout config={LAYOUT} />}>
           <Route index element={<WorkOrdersPage />} />
           <Route path="work-orders/:id" element={<WorkOrderPage />} />
           <Route path="documents" element={<DocumentsPage />} />
