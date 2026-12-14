@@ -47,9 +47,10 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import SearchIcon from "@mui/icons-material/Search";
-import PhotoCameraOutlinedIcon from "@mui/icons-material/PhotoCameraOutlined";
+import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
 import useAuthenticatedUser from "../../*/hooks/useAuthenticatedUser";
 import UnitPhotosDialog from "./UnitPhotosDialog";
+import UnitFormDialog, { lastChangeText } from "./UnitFormDialog";
 import { ProgramRatesTable, ratesSubtitle, useProgramChanges } from "./ProgramRates";
 import { UNIT_STATUS, apiError, entryQty, fmtDay, money, qty, todayIso } from "./pwoUtils";
 
@@ -489,6 +490,8 @@ function Units({ data, onChange, reload, user }) {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   const [photosFor, setPhotosFor] = useState(null); // unit
+  const [formFor, setFormFor] = useState(null); // unit record id
+  const [photosChanged, setPhotosChanged] = useState(0); // reloads an open form
   const [editing, setEditing] = useState(null); // unit
   const [confirmDone, setConfirmDone] = useState(null); // { unit, missing }
   const base = `/api/program-work-orders/${data.work_order_id}/units`;
@@ -513,9 +516,9 @@ function Units({ data, onChange, reload, user }) {
       onChange(out);
       return true;
     } catch (e) {
-      // Required photos missing: ask before marking it done anyway.
+      // Required answers or photos missing: ask before marking it done anyway.
       if (e.response?.status === 409 && e.response.data?.needs_confirm) {
-        setConfirmDone({ unit, missing: e.response.data.missing_photos ?? [] });
+        setConfirmDone({ unit, missing: e.response.data.missing ?? e.response.data.missing_photos ?? [] });
         return false;
       }
       setError(apiError(e, "Couldn't update the unit"));
@@ -529,7 +532,7 @@ function Units({ data, onChange, reload, user }) {
       subtitle={
         data.program.equipment_mode === "assessment"
           ? "The vendor registers each unit at the site."
-          : "Every unit on file at the site. The vendor completes each one in the portal; ops can mark it here too."
+          : "Every unit on file at the site. The vendor fills in each one's form in the portal and it completes on its own; click a unit's form to see their answers or fill in for them."
       }
       action={
         !data.locked && (
@@ -627,26 +630,32 @@ function Units({ data, onChange, reload, user }) {
                         <Tooltip title={u.status === "removed" ? u.removed_reason ?? "" : u.completed_at ? `Done ${fmtDay(u.completed_at)}` : ""}>
                           <Chip size="small" label={UNIT_STATUS[u.status]?.label ?? u.status} color={UNIT_STATUS[u.status]?.color ?? "default"} variant={u.status === "open" ? "outlined" : "filled"} />
                         </Tooltip>
-                        {(u.photo_slots > 0 || u.photos > 0) && (
-                          <Tooltip
-                            title={
-                              u.missing_photos?.length
-                                ? `Still needed: ${u.missing_photos.join(", ")}`
-                                : `${u.photos} photo${u.photos === 1 ? "" : "s"}`
-                            }
-                          >
-                            <Chip
-                              size="small"
-                              variant="outlined"
-                              icon={<PhotoCameraOutlinedIcon sx={{ fontSize: 16 }} />}
-                              label={u.photo_slots > 0 ? `${u.photo_slots - (u.missing_photos?.length ?? 0)}/${u.photo_slots}` : u.photos}
-                              color={u.status !== "removed" && u.missing_photos?.length ? "warning" : "default"}
-                              onClick={() => setPhotosFor(u)}
-                              aria-label={`Photos for ${u.barcode}`}
-                            />
-                          </Tooltip>
-                        )}
+                        {/* The form: how much is in, out of what's required. Opens the answers. */}
+                        <Tooltip
+                          title={
+                            u.status === "removed"
+                              ? "See the form"
+                              : u.missing?.length
+                                ? `Still needed: ${u.missing.join(", ")}`
+                                : "Everything required is filled in"
+                          }
+                        >
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            icon={<AssignmentOutlinedIcon sx={{ fontSize: 16 }} />}
+                            label={u.required ? `${u.done}/${u.required}` : "Form"}
+                            color={u.status !== "removed" && u.missing?.length ? "warning" : "default"}
+                            onClick={() => setFormFor(u.id)}
+                            aria-label={`Form for ${u.barcode}`}
+                          />
+                        </Tooltip>
                       </Stack>
+                      {u.last_updated_by && (
+                        <Typography variant="caption" component="div" sx={{ color: "text.secondary", mt: 0.25 }}>
+                          {lastChangeText(u.last_updated_by, u.last_updated)}
+                        </Typography>
+                      )}
                     </TableCell>
                     {!data.locked && (
                       <TableCell align="right">
@@ -669,6 +678,7 @@ function Units({ data, onChange, reload, user }) {
       )}
 
       <Menu anchorEl={menu?.anchor} open={Boolean(menu)} onClose={() => setMenu(null)}>
+        <MenuItem onClick={() => { setFormFor(menu.unit.id); setMenu(null); }}>Form…</MenuItem>
         <MenuItem onClick={() => { setPhotosFor(menu.unit); setMenu(null); }}>Photos…</MenuItem>
         {menu?.unit.status !== "removed" && (
           <MenuItem onClick={() => { setEditing(menu.unit); setMenu(null); }}>Edit details…</MenuItem>
@@ -697,32 +707,45 @@ function Units({ data, onChange, reload, user }) {
         }}
       />
 
+      {/* Form first, so the photos dialog opens on top of it. */}
+      <UnitFormDialog
+        workOrderId={data.work_order_id}
+        unitId={formFor}
+        onClose={() => setFormFor(null)}
+        onChanged={reload}
+        onPhotos={(unit) => setPhotosFor(unit)}
+        refreshKey={photosChanged}
+      />
+
       <UnitPhotosDialog
         workOrderId={data.work_order_id}
         unit={photosFor}
         open={Boolean(photosFor)}
         onClose={() => setPhotosFor(null)}
-        onChanged={reload}
+        onChanged={() => {
+          reload();
+          setPhotosChanged((n) => n + 1);
+        }}
       />
 
       <Dialog open={Boolean(confirmDone)} onClose={() => setConfirmDone(null)} fullWidth maxWidth="xs">
-        <DialogTitle>Mark {confirmDone?.unit.barcode} done without its photos?</DialogTitle>
+        <DialogTitle>Mark {confirmDone?.unit.barcode} done with things missing?</DialogTitle>
         <DialogContent>
           <Typography variant="body2" sx={{ mb: 1 }}>
-            Still missing: <strong>{confirmDone?.missing.join(", ")}</strong>.
+            Still needed: <strong>{confirmDone?.missing.join(", ")}</strong>.
           </Typography>
           <Typography variant="body2" sx={{ color: "text.secondary" }}>
-            If the vendor sent them another way, upload them first. The activity log notes it was marked done without them.
+            If the vendor sent these another way, fill them in on the form first. The activity log notes what was missing.
           </Typography>
         </DialogContent>
         <DialogActions>
           <Button
             onClick={() => {
-              setPhotosFor(confirmDone.unit);
+              setFormFor(confirmDone.unit.id);
               setConfirmDone(null);
             }}
           >
-            Upload photos
+            Open form
           </Button>
           <Box sx={{ flex: 1 }} />
           <Button onClick={() => setConfirmDone(null)}>Cancel</Button>
@@ -732,7 +755,7 @@ function Units({ data, onChange, reload, user }) {
             onClick={async () => {
               const u = confirmDone.unit;
               setConfirmDone(null);
-              await setStatus(u, "complete", undefined, { confirm_missing_photos: true });
+              await setStatus(u, "complete", undefined, { confirm_incomplete: true });
             }}
           >
             Mark done

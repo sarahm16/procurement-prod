@@ -253,7 +253,7 @@ export default function portalWorkOrderUnitsRouter(prisma) {
 
       await prisma.$transaction(async (tx) => {
         await saveAnswers(tx, def, rec, req.body?.answers, actor(req));
-        const changed = await syncStatus(tx, def, rec.id, actor(req));
+        const changed = await syncStatus(tx, def, rec.id, actor(req), rec);
         if (changed) {
           await logActivity(tx, {
             entityTypeId: WORK_ORDER,
@@ -313,7 +313,7 @@ export default function portalWorkOrderUnitsRouter(prisma) {
         }
         await prisma.$transaction(async (tx) => {
           await tx.equipmentRecordPhotos.createMany({ data: saved });
-          const changed = await syncStatus(tx, def, rec.id, actor(req));
+          const changed = await syncStatus(tx, def, rec.id, actor(req), rec);
           await logActivity(tx, {
             entityTypeId: WORK_ORDER,
             entityId: ctx.wo.id,
@@ -346,7 +346,7 @@ export default function portalWorkOrderUnitsRouter(prisma) {
       const label = def.sections.flatMap((s) => s.fields).find((f) => f.key === photo.slot)?.label ?? photo.slot;
       await prisma.$transaction(async (tx) => {
         await tx.equipmentRecordPhotos.delete({ where: { id: photo.id } });
-        const changed = await syncStatus(tx, def, rec.id, actor(req));
+        const changed = await syncStatus(tx, def, rec.id, actor(req), rec);
         await logActivity(tx, {
           entityTypeId: WORK_ORDER,
           entityId: ctx.wo.id,

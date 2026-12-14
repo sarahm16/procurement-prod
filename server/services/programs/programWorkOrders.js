@@ -15,9 +15,17 @@
 //   completed unit. From then on the work order shows those, whatever happens
 //   to the rates. Sending it back to ops unlocks it again.
 import { buildLines, itemForUnit, makeRates, toServiceRows } from "./rates.js";
+import { definitionOf, unitSummary } from "./unitForms.js";
 
 export const WORK_ORDER_ENTITY_TYPE_ID = 4;
 const num = (v) => (v == null || v === "" ? null : Number(v));
+
+/** { form, required, done, missing } for a unit, from its form. */
+function formProgress(r) {
+  const def = definitionOf(r.Form);
+  const s = unitSummary(def, r);
+  return { form: r.Form?.name ?? null, required: s.required, done: s.done, missing: r.status === "removed" ? [] : s.missing };
+}
 
 /* ── Photos ───────────────────────────────────────────────────────────── */
 
@@ -122,6 +130,7 @@ const EQUIPMENT_SELECT = {
   manufacture_year: true,
   location: true,
   status: true,
+  attributes: true, // answers about the unit that aren't columns (forms.js)
 };
 
 /** Everything about one program work order, or null if it isn't one. */
@@ -168,7 +177,7 @@ export async function loadProgramWorkOrder(prisma, workOrderId) {
       include: {
         Equipment: { select: EQUIPMENT_SELECT },
         Photos: { select: { slot: true } },
-        Form: { select: { id: true, definition: true } },
+        Form: { select: { id: true, name: true, definition: true } },
       },
       orderBy: { id: "asc" },
     }),
@@ -182,6 +191,21 @@ export async function loadProgramWorkOrder(prisma, workOrderId) {
       : [],
     locked ? prisma.workOrderServices.findMany({ where: { work_order_id: workOrderId, rate_item_id: { not: null } } }) : [],
   ]);
+
+  // Who last changed each unit: someone here or the vendor's portal login.
+  const ids = (key) => [...new Set(records.map((r) => r[key]).filter(Boolean))];
+  const [editors, vendorEditors] = await Promise.all([
+    ids("updated_by").length ? prisma.employees.findMany({ where: { id: { in: ids("updated_by") } }, select: { id: true, name: true } }) : [],
+    ids("updated_by_vendor_user_id").length
+      ? prisma.vendorUsers.findMany({ where: { id: { in: ids("updated_by_vendor_user_id") } }, select: { id: true, name: true } })
+      : [],
+  ]);
+  const lastBy = (r) =>
+    r.updated_by_vendor_user_id
+      ? { name: vendorEditors.find((u) => u.id === r.updated_by_vendor_user_id)?.name ?? "The vendor", by_vendor: true }
+      : r.updated_by
+        ? { name: editors.find((e) => e.id === r.updated_by)?.name ?? null, by_vendor: false }
+        : null;
 
   // Rates: live while in ops, the copies made at Move to Finance after.
   const rateFor = makeRates({ siteId: wo.site_id, vendorId: wo.vendor_id, sitePrices, vendorPrices });
@@ -289,6 +313,11 @@ export async function loadProgramWorkOrder(prisma, workOrderId) {
       // Required photo slots for this unit's form, and the ones still empty.
       photo_slots: photoSlotsOf(r.Form).filter((s) => s.required).length,
       missing_photos: r.status === "removed" ? [] : missingPhotos(r.Form, r.Photos),
+      // The whole form: required answers and photos, how many are in, and
+      // what's still needed (the same count the vendor sees in the portal).
+      ...formProgress(r),
+      last_updated: r.updated_at ?? null,
+      last_updated_by: lastBy(r),
       rate_item_id: r.rate_item_id,
       line: byId.get(r.rate_item_id)?.label ?? null,
       client_rate: r.client_rate,

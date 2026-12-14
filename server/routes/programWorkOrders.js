@@ -13,6 +13,11 @@
  * Units (equipment programs) — only while the work order is in ops
  *   POST   /api/program-work-orders/:workOrderId/units              { barcode, make, model, tonnage, location, user_id }
  *   PATCH  /api/program-work-orders/:workOrderId/units/:recordId    { status: complete|open|removed, removed_reason, user_id }
+ *     Marking done with required answers or photos missing needs { confirm_incomplete: true }.
+ *   GET    /api/program-work-orders/:workOrderId/units/:recordId/form  the unit's form: every answer and photo, what's missing
+ *   PATCH  /api/program-work-orders/:workOrderId/units/:recordId/form  { answers: { key: value }, user_id }  fill in for the vendor
+ *     Units complete themselves once everything required is in (portal and
+ *     here), and reopen if something that was there is taken away.
  *
  * Vendor rates and the MSA
  *   PUT    /api/program-work-orders/:workOrderId/vendor-rates  { rates: [{ rate_item_id, vendor_rate|null }], user_id }
@@ -46,6 +51,16 @@ import {
   photoSlotsOf,
   programMsaTerms,
 } from "../services/programs/programWorkOrders.js";
+import {
+  RECORD_INCLUDE,
+  UnitFormError,
+  definitionOf,
+  recordMissing,
+  saveAnswers,
+  syncStatus,
+  unitForm,
+} from "../services/programs/unitForms.js";
+import { fieldsOf } from "../services/programs/forms.js";
 
 // Unit photos go in the same Azure container as work order attachments.
 const PHOTOS_CONTAINER = "workorder-attachments";
@@ -69,8 +84,13 @@ const idParam = (v) => {
 };
 const userIdOf = (req) => Number(req.body?.user_id ?? req.query?.user_id) || null;
 const trim = (v) => (typeof v === "string" ? v.trim() : v);
+/** Who changed a unit, for EquipmentRecords: someone here, not the vendor. */
+const opsActor = (userId) => ({ updated_by: userId, updated_by_vendor_user_id: null });
+/** ". The unit is complete" after a change that completed or reopened it. */
+const statusNote = (changed) => (changed === "complete" ? ". The unit is complete" : changed === "open" ? ". The unit is open again" : "");
 
 function fail(res, e, what) {
+  if (e instanceof UnitFormError) return res.status(e.status).json({ error: e.message, ...e.extra });
   if (e instanceof ProgramWorkOrderError) return res.status(e.status).json({ error: e.message, ...(e.field && { field: e.field }) });
   if (e instanceof PrismaClientKnownRequestError && e.code === "P2002") {
     return res.status(409).json({ error: "That's already taken. Pick another." });
@@ -609,20 +629,20 @@ export default function programWorkOrdersRouter(prisma) {
       if (!rec) throw new ProgramWorkOrderError(404, "Unit not found on this work order");
       if (rec.status === status) return view(res, woId);
 
-      // Marking a unit done without its required photos needs a second
-      // click: { confirm_missing_photos: true }. Ops can go ahead (the vendor
-      // may have sent them another way), but not by accident.
-      if (status === "complete" && !req.body.confirm_missing_photos) {
-        const full = await prisma.equipmentRecords.findUnique({
-          where: { id: recordId },
-          include: { Photos: { select: { slot: true } }, Form: { select: { id: true, definition: true } } },
-        });
-        const missing = missingPhotos(full.Form, full.Photos);
-        if (missing.length) {
+      // Marking a unit done with required answers or photos missing needs a
+      // second click: { confirm_incomplete: true }. Ops can go ahead (the
+      // vendor may have sent them another way), but not by accident.
+      const confirmed = Boolean(req.body.confirm_incomplete || req.body.confirm_missing_photos);
+      let missing = [];
+      if (status === "complete") {
+        const full = await prisma.equipmentRecords.findUnique({ where: { id: recordId }, include: RECORD_INCLUDE });
+        missing = recordMissing(definitionOf(full.Form), full).map((m) => m.label);
+        if (missing.length && !confirmed) {
           return res.status(409).json({
-            error: `${rec.Equipment.barcode} is missing photos: ${missing.join(", ")}`,
+            error: `${rec.Equipment.barcode} still needs: ${listText(missing)}`,
             needs_confirm: true,
-            missing_photos: missing,
+            missing,
+            missing_photos: missingPhotos(full.Form, full.Photos),
           });
         }
       }
@@ -653,8 +673,8 @@ export default function programWorkOrdersRouter(prisma) {
         }
         const action =
           status === "complete"
-            ? req.body.confirm_missing_photos
-              ? `Marked unit ${barcode} complete without all its photos`
+            ? missing.length
+              ? `Marked unit ${barcode} complete with things still missing: ${listText(missing)}`
               : `Marked unit ${barcode} complete`
             : status === "removed"
               ? `Removed unit ${barcode}: ${reason}`
@@ -692,7 +712,7 @@ export default function programWorkOrdersRouter(prisma) {
       const pwo = await editable(woId);
       const rec = await prisma.equipmentRecords.findFirst({
         where: { id: recordId, program_work_order_id: pwo.id },
-        include: { Equipment: true },
+        include: RECORD_INCLUDE,
       });
       if (!rec) throw new ProgramWorkOrderError(404, "Unit not found on this work order");
       if (rec.status === "removed") throw new ProgramWorkOrderError(400, "This unit was removed. Put it back first.");
@@ -733,9 +753,11 @@ export default function programWorkOrdersRouter(prisma) {
       const changes = Object.entries(data).map(([k, v]) => `${LABELS[k]} to ${show(k, v)}`);
       await prisma.$transaction(async (tx) => {
         await tx.equipment.update({ where: { id: unit.id }, data });
-        await tx.equipmentRecords.update({ where: { id: rec.id }, data: { updated_by: userId } });
+        await tx.equipmentRecords.update({ where: { id: rec.id }, data: opsActor(userId) });
+        // Make, model, tonnage… can be questions on the form too.
+        const changed = await syncStatus(tx, definitionOf(rec.Form), rec.id, opsActor(userId), rec);
         await logActivities(tx, [
-          { entityTypeId: WORK_ORDER_ENTITY_TYPE_ID, entityId: woId, userId, action: `Updated unit ${unit.barcode}: ${changes.join(", ")}` },
+          { entityTypeId: WORK_ORDER_ENTITY_TYPE_ID, entityId: woId, userId, action: `Updated unit ${unit.barcode}: ${changes.join(", ")}${statusNote(changed)}` },
           { entityTypeId: SITE_ENTITY_TYPE_ID, entityId: unit.site_id, userId, action: `Updated unit ${unit.barcode}: ${changes.join(", ")}` },
         ]);
       });
@@ -752,9 +774,7 @@ export default function programWorkOrdersRouter(prisma) {
     const rec = await prisma.equipmentRecords.findFirst({
       where: { id: recordId, program_work_order_id: pwo.id },
       include: {
-        Equipment: { select: { id: true, barcode: true, make: true, model: true, location: true } },
-        Form: { select: { id: true, name: true, definition: true } },
-        Photos: { orderBy: { id: "asc" } },
+        ...RECORD_INCLUDE,
       },
     });
     if (!rec) throw new ProgramWorkOrderError(404, "Unit not found on this work order");
@@ -850,11 +870,12 @@ export default function programWorkOrdersRouter(prisma) {
       }
       await prisma.$transaction(async (tx) => {
         await tx.equipmentRecordPhotos.createMany({ data: saved });
+        const changed = await syncStatus(tx, definitionOf(rec.Form), rec.id, opsActor(userId), rec);
         await logActivity(tx, {
           entityTypeId: WORK_ORDER_ENTITY_TYPE_ID,
           entityId: woId,
           userId,
-          action: `Uploaded ${saved.length === 1 ? "a photo" : `${saved.length} photos`} for unit ${rec.Equipment.barcode}: ${slot.label}`,
+          action: `Uploaded ${saved.length === 1 ? "a photo" : `${saved.length} photos`} for unit ${rec.Equipment.barcode}: ${slot.label}${statusNote(changed)}`,
         });
       });
       res.status(201).json(await photoView(pwo, rec.id, false));
@@ -876,16 +897,91 @@ export default function programWorkOrdersRouter(prisma) {
       await prisma.$transaction(async (tx) => {
         // The file stays in storage; only the link to it goes.
         await tx.equipmentRecordPhotos.delete({ where: { id: photo.id } });
+        const changed = await syncStatus(tx, definitionOf(rec.Form), rec.id, opsActor(userId), rec);
         await logActivity(tx, {
           entityTypeId: WORK_ORDER_ENTITY_TYPE_ID,
           entityId: woId,
           userId,
-          action: `Deleted a ${label} photo from unit ${rec.Equipment.barcode}`,
+          action: `Deleted a photo from unit ${rec.Equipment.barcode}: ${label}${statusNote(changed)}`,
         });
       });
       res.json(await photoView(pwo, rec.id, false));
     } catch (e) {
       fail(res, e, "deleting a unit photo");
+    }
+  });
+
+  /* ── A unit's form ───────────────────────────────────────────────────── */
+
+  // What the vendor filled in, and ops filling in for them.
+  const formView = async (pwo, recordId) => {
+    const rec = await unitFor(pwo, recordId);
+    const people = async (key, model) => {
+      const idList = [...new Set([...rec.Photos.map((p) => p[key]), key === "uploaded_by" ? rec.updated_by : rec.updated_by_vendor_user_id].filter(Boolean))];
+      return idList.length ? prisma[model].findMany({ where: { id: { in: idList } }, select: { id: true, name: true } }) : [];
+    };
+    const [employees, vendorUsers] = await Promise.all([people("uploaded_by", "employees"), people("uploaded_by_vendor_user_id", "vendorUsers")]);
+    const nameOf = (empId, vuId) =>
+      vuId
+        ? { name: vendorUsers.find((u) => u.id === vuId)?.name ?? "The vendor", by_vendor: true }
+        : empId
+          ? { name: employees.find((e) => e.id === empId)?.name ?? null, by_vendor: false }
+          : null;
+    const photo = (p) => ({
+      id: p.id,
+      url: p.blob_url,
+      file_name: p.file_name,
+      created_at: p.created_at,
+      ...nameOf(p.uploaded_by, p.uploaded_by_vendor_user_id),
+    });
+    const locked = pwo.WorkOrder.phase === "finance";
+    return {
+      ...unitForm(definitionOf(rec.Form), rec, photo),
+      status: rec.status,
+      completed_at: rec.completed_at,
+      last_updated: rec.updated_at ?? null,
+      last_updated_by: nameOf(rec.updated_by, rec.updated_by_vendor_user_id),
+      locked,
+      can_edit: !locked && rec.status !== "removed",
+    };
+  };
+
+  router.get("/:workOrderId/units/:recordId/form", async (req, res) => {
+    try {
+      const pwo = await readable(idParam(req.params.workOrderId));
+      res.json(await formView(pwo, idParam(req.params.recordId)));
+    } catch (e) {
+      fail(res, e, "loading a unit's form");
+    }
+  });
+
+  router.patch("/:workOrderId/units/:recordId/form", async (req, res) => {
+    const userId = requireUser(req, res);
+    if (!userId) return;
+    const woId = idParam(req.params.workOrderId);
+    try {
+      const pwo = await editable(woId);
+      const rec = await unitFor(pwo, idParam(req.params.recordId));
+      if (rec.status === "removed") throw new ProgramWorkOrderError(400, "This unit was removed. Put it back first.");
+      const def = definitionOf(rec.Form);
+      const input = req.body?.answers ?? {};
+      const labels = fieldsOf(def)
+        .filter((f) => f.type !== "photo" && f.key in input)
+        .map((f) => f.label);
+      if (!labels.length) return res.json(await formView(pwo, rec.id));
+      await prisma.$transaction(async (tx) => {
+        await saveAnswers(tx, def, rec, input, opsActor(userId));
+        const changed = await syncStatus(tx, def, rec.id, opsActor(userId), rec);
+        await logActivity(tx, {
+          entityTypeId: WORK_ORDER_ENTITY_TYPE_ID,
+          entityId: woId,
+          userId,
+          action: `Filled in unit ${rec.Equipment.barcode}'s form: ${listText(labels)}${statusNote(changed)}`,
+        });
+      });
+      res.json(await formView(pwo, rec.id));
+    } catch (e) {
+      fail(res, e, "saving a unit's form");
     }
   });
 

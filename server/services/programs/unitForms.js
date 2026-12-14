@@ -7,6 +7,10 @@
 // A unit is complete when every required field and photo is filled in. It
 // completes itself as soon as that's true, and goes back to open if a
 // required answer or photo is taken away (like the old portal).
+//
+// Ops can mark a unit done with things still missing (the vendor sent them
+// another way). Filling in more doesn't undo that; only taking away
+// something that was there reopens it.
 import { answerFor, cleanSubmission, fieldsOf, missingFields, parseJson } from "./forms.js";
 
 export const RECORD_INCLUDE = {
@@ -116,16 +120,25 @@ export async function saveAnswers(tx, def, rec, input, actor) {
 /**
  * Complete or reopen a record to match its form. Returns "complete",
  * "open" or null (no change).
+ *
+ * before: the record as it was before this change (with RECORD_INCLUDE).
+ * With it, a complete unit reopens only if something that was filled in is
+ * now missing, so a unit ops marked done with gaps stays done.
  */
-export async function syncStatus(tx, def, recordId, actor) {
+export async function syncStatus(tx, def, recordId, actor, before = null) {
   const rec = await tx.equipmentRecords.findUnique({ where: { id: recordId }, include: RECORD_INCLUDE });
   if (!rec || rec.status === "removed") return null;
-  const done = recordMissing(def, rec).length === 0;
+  // A form with nothing required: only ops marks those done.
+  if (!fieldsOf(def).some((f) => f.required !== false)) return null;
+  const missing = recordMissing(def, rec);
+  const done = missing.length === 0;
+  const wasMissing = before ? new Set(recordMissing(def, before).map((m) => m.key)) : null;
+  const lostSomething = wasMissing ? missing.some((m) => !wasMissing.has(m.key)) : !done;
   if (done && rec.status !== "complete") {
     await tx.equipmentRecords.update({ where: { id: rec.id }, data: { status: "complete", completed_at: new Date(), ...actor } });
     return "complete";
   }
-  if (!done && rec.status === "complete") {
+  if (lostSomething && rec.status === "complete") {
     await tx.equipmentRecords.update({ where: { id: rec.id }, data: { status: "open", completed_at: null, ...actor } });
     return "open";
   }
