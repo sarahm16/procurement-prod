@@ -25,6 +25,7 @@ import ConfirmDialog from "../../../../../../components/ConfirmDialog";
 import useAuthenticatedUser from "../../../../../../*/hooks/useAuthenticatedUser";
 import VendorCoiCard from "./VendorCoiCard";
 import { fmtDate } from "../../../../../../utils/date";
+import PendingCoiReview from "./PendingCoiReview";
 
 const COMPLIANCE_TYPES = [
   { type: "MSA", label: "MSA", endpoint: "msa" },
@@ -408,6 +409,8 @@ export default function VendorComplianceSection({ vendorId }) {
               onResend={resendDocument}
             />
           ))}
+          <PendingCoiReview vendorId={vendorId} onApproved={fetchCoi} />
+
           <VendorCoiCard
             vendorId={vendorId}
             user={user}

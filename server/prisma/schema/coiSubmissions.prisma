@@ -1,0 +1,30 @@
+/// A certificate of insurance a vendor uploaded in the portal, waiting for
+/// our team to check it. Approving creates the VendorCOIs row (coi_id), so
+/// everything that reads VendorCOIs only sees verified certificates.
+model VendorCOISubmissions {
+  id                         Int       @id @default(autoincrement())
+  vendor_id                  Int
+  blob_url                   String    @db.VarChar(1000)
+  /// Key in the vendor-documents container.
+  blob_path                  String    @db.VarChar(500)
+  file_name                  String    @db.VarChar(255)
+  content_type               String    @db.VarChar(150)
+  size_bytes                 Int
+  /// What the vendor says; corrected by the reviewer on approval.
+  expiration_date            DateTime  @db.Date
+  /// pending | approved | rejected | withdrawn (taken back, or replaced by a newer upload)
+  status                     String    @default("pending") @db.VarChar(20)
+  uploaded_by_vendor_user_id Int
+  created_at                 DateTime  @default(now())
+  reviewed_by                Int?
+  reviewed_at                DateTime?
+  rejected_reason            String?   @db.VarChar(500)
+  /// The VendorCOIs row made when it was approved.
+  coi_id                     Int?
+
+  Vendor     Vendors     @relation(fields: [vendor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  UploadedBy VendorUsers @relation(fields: [uploaded_by_vendor_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ReviewedBy Employees?  @relation("VendorCOISubmissionReviewedBy", fields: [reviewed_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([vendor_id, status])
+}

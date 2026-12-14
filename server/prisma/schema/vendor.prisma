@@ -39,6 +39,7 @@ model Vendors {
   Documents               VendorDocuments[]
   VendorRates             WorkOrderVendorRates[]
 QuickBooksBills WorkOrderQuickBooksDocs[]
+COISubmissions          VendorCOISubmissions[]
 }
 
 model VendorContacts {

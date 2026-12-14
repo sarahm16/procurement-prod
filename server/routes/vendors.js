@@ -28,6 +28,7 @@ import { registerAssignableVendorsRoute } from "./vendorAssignableRoute.js";
 import { registerTerminationRoutes } from "./vendorTerminationRoutes.js";
 import { registerWarningRoutes } from "./vendorWarningRoutes.js";
 import { registerMiscDocumentRoutes } from "./vendorMiscDocumentRoutes.js";
+import { registerCoiReviewRoutes } from "./vendorCoiReviewRoutes.js";
 
 // Use MEMORY storage — the file stays in RAM as a Buffer, we hand it straight
 // to blob storage, nothing touches local disk (which is ephemeral on Azure anyway).
@@ -123,6 +124,7 @@ export default function vendorsRouter(prisma) {
   registerTerminationRoutes(router, prisma);
   registerWarningRoutes(router, prisma);
   registerMiscDocumentRoutes(router, prisma);
+  registerCoiReviewRoutes(router, prisma);
 
   // GET /api/vendors
   router.get("/", async (req, res) => {
@@ -363,7 +365,10 @@ export default function vendorsRouter(prisma) {
           changesFor(changedFields, {
             ...ADDRESS_FIELDS,
             company: "company name",
-            status_id: { label: "status", show: () => updated.VendorStatus?.name },
+            status_id: {
+              label: "status",
+              show: () => updated.VendorStatus?.name,
+            },
             contact_name: "contact name",
             contact_email: "contact email",
             contact_phone: "contact phone",
