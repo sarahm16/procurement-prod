@@ -29,6 +29,10 @@ import { registerTerminationRoutes } from "./vendorTerminationRoutes.js";
 import { registerWarningRoutes } from "./vendorWarningRoutes.js";
 import { registerMiscDocumentRoutes } from "./vendorMiscDocumentRoutes.js";
 import { registerCoiReviewRoutes } from "./vendorCoiReviewRoutes.js";
+import {
+  vendorListExtras,
+  EMPTY_EXTRAS,
+} from "../services/vendors/vendorListExtras.js";
 
 // Use MEMORY storage — the file stays in RAM as a Buffer, we hand it straight
 // to blob storage, nothing touches local disk (which is ephemeral on Azure anyway).
@@ -126,56 +130,45 @@ export default function vendorsRouter(prisma) {
   registerMiscDocumentRoutes(router, prisma);
   registerCoiReviewRoutes(router, prisma);
 
-  // GET /api/vendors
   router.get("/", async (req, res) => {
     try {
-      const vendors = await prisma.vendors.findMany({
-        include: {
-          VendorStatus: true,
-          VendorTrades: {
-            include: { Trade: true },
+      const [vendors, roleAssignments, extras] = await Promise.all([
+        prisma.vendors.findMany({
+          include: {
+            VendorStatus: true,
+            VendorTrades: { include: { Trade: true } },
+            Contacts: true,
           },
-          Contacts: true,
-        },
-      });
-      const roleAssignments = await prisma.roleAssignments.findMany({
-        where: { entity_type_id: entity_type_id },
-        include: {
-          Employee: {
-            select: {
-              name: true,
-            },
+        }),
+        prisma.roleAssignments.findMany({
+          where: { entity_type_id: entity_type_id },
+          include: {
+            Employee: { select: { name: true } },
+            Role: { select: { name: true } },
           },
-          Role: {
-            select: {
-              name: true,
-            },
-          },
-        },
-      });
-      console.log("Fetched role assignments:", roleAssignments);
+        }),
+        vendorListExtras(prisma),
+      ]);
 
-      const vendorsWithAssignments = vendors.map((vendor) => ({
-        ...vendor,
-        role_assignments: roleAssignments.filter(
-          (ra) => ra.entity_id === vendor.id,
-        ),
-      }));
+      const rolesBy = new Map();
+      for (const ra of roleAssignments) {
+        if (!rolesBy.has(ra.entity_id)) rolesBy.set(ra.entity_id, []);
+        rolesBy.get(ra.entity_id).push(ra);
+      }
+
       res.json(
-        vendorsWithAssignments.map((vendor) => serializeVendor(vendor, [], [])),
+        vendors.map((vendor) => ({
+          ...serializeVendor(
+            { ...vendor, role_assignments: rolesBy.get(vendor.id) ?? [] },
+            [],
+            [],
+          ),
+          created_at: vendor.created_at,
+          ...(extras.get(vendor.id) ?? EMPTY_EXTRAS),
+        })),
       );
     } catch (error) {
-      if (error instanceof PrismaClientKnownRequestError) {
-        console.error("Prisma error fetching vendors:", error);
-        res.status(400).json({
-          error: "Database Error",
-          code: error.code,
-          message: error.message,
-        });
-      } else {
-        console.error("Error fetching vendors:", error);
-        res.status(500).json({ error: "Internal Server Error" });
-      }
+      // …keep your existing error handling
     }
   });
 

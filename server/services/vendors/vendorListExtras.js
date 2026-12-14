@@ -17,7 +17,25 @@
 // anyway, and SQL Server caps a query at 2,100 parameters.
 
 const DOC_TYPES = ["W9", "MSA", "ACH"];
-const PENDING = ["sent", "viewed", "draft"];
+// Older rows can spell the type "W-9"; read both, count them as one.
+const DOC_TYPE_SPELLINGS = ["W9", "W-9", "MSA", "ACH"];
+const PENDING = ["sent", "viewed", "draft", "uploaded"];
+
+/** "W-9" / "w9" → "W9". */
+const typeKey = (t) => String(t ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/**
+ * complete | pending | null for one document row. Signed means the PandaDoc
+ * webhook set date_completed (the same test as utils/complianceDocs.js), or
+ * the status says completed, in any spelling ("completed",
+ * "document.completed", "Completed").
+ */
+export function docState(d) {
+  const status = String(d.status ?? "").toLowerCase().replace(/^document\./, "");
+  if (d.date_completed != null || status === "completed") return "complete";
+  if (PENDING.includes(status)) return "pending";
+  return null; // voided, declined, expired…
+}
 export const COI_SOON_DAYS = 30;
 const DAY = 86400000;
 
@@ -28,8 +46,8 @@ export async function vendorListExtras(prisma, now = new Date()) {
 
   const [docs, cois, live, notices] = await Promise.all([
     prisma.vendorComplianceDocuments.findMany({
-      where: { document_type: { in: DOC_TYPES } },
-      select: { vendor_id: true, document_type: true, status: true },
+      where: { document_type: { in: DOC_TYPE_SPELLINGS } },
+      select: { vendor_id: true, document_type: true, status: true, date_completed: true },
     }),
     prisma.vendorCOIs.findMany({
       select: { vendor_id: true, expiration_date: true },
@@ -63,9 +81,11 @@ export async function vendorListExtras(prisma, now = new Date()) {
   // Documents: completed beats pending beats missing.
   for (const d of docs) {
     const c = get(d.vendor_id).compliance;
-    const status = String(d.status ?? "").toLowerCase();
-    if (status === "completed") c[d.document_type] = "complete";
-    else if (PENDING.includes(status) && c[d.document_type] === "missing") c[d.document_type] = "pending";
+    const type = typeKey(d.document_type);
+    if (!DOC_TYPES.includes(type)) continue;
+    const state = docState(d);
+    if (state === "complete") c[type] = "complete";
+    else if (state === "pending" && c[type] === "missing") c[type] = "pending";
   }
 
   // COI: the one that runs latest decides.

@@ -23,10 +23,15 @@ export const AGREEMENTS = [
 ];
 export const NOTICE_LABELS = { warning: "Warning", compliance: "Compliance notice", termination: "Termination notice" };
 
-/** PandaDoc status → signed | waiting | preparing, or null for ones to ignore (voided, declined…). */
-export function docState(status) {
-  const s = String(status ?? "").toLowerCase().replace(/^document\./, "");
-  if (s === "completed") return "signed";
+/**
+ * A document row (or just its status) → signed | waiting | preparing, or null
+ * for ones to ignore (voided, declined…). A row with date_completed is signed
+ * whatever its status says, like utils/complianceDocs.js.
+ */
+export function docState(rowOrStatus) {
+  const row = rowOrStatus && typeof rowOrStatus === "object" ? rowOrStatus : { status: rowOrStatus };
+  const s = String(row.status ?? "").toLowerCase().replace(/^document\./, "");
+  if (row.date_completed != null || s === "completed") return "signed";
   if (s === "sent" || s === "viewed") return "waiting";
   if (s === "draft" || s === "uploaded") return "preparing";
   return null;
@@ -42,10 +47,10 @@ const newest = (rows, key = "date_sent") => [...rows].sort((a, b) => time(b[key]
  */
 export function agreementRows(docs) {
   return AGREEMENTS.map(({ type, label, help }) => {
-    const mine = docs.filter((d) => d.document_type === type && docState(d.status));
-    const signed = newest(mine.filter((d) => docState(d.status) === "signed"), "date_completed")[0] ?? null;
-    const waiting = newest(mine.filter((d) => docState(d.status) === "waiting"))[0] ?? null;
-    const preparing = newest(mine.filter((d) => docState(d.status) === "preparing"))[0] ?? null;
+    const mine = docs.filter((d) => String(d.document_type).toUpperCase().replace(/[^A-Z0-9]/g, "") === type && docState(d));
+    const signed = newest(mine.filter((d) => docState(d) === "signed"), "date_completed")[0] ?? null;
+    const waiting = newest(mine.filter((d) => docState(d) === "waiting"))[0] ?? null;
+    const preparing = newest(mine.filter((d) => docState(d) === "preparing"))[0] ?? null;
     const open = waiting && (!signed || time(waiting.date_sent ?? waiting.created_at) > time(signed.date_completed ?? signed.created_at)) ? waiting : null;
     const status = open ? "waiting" : signed ? "signed" : preparing ? "preparing" : "not_sent";
     return {

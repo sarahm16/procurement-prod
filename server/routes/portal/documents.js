@@ -65,7 +65,7 @@ export default function portalDocumentsRouter(prisma) {
     const vendorId = req.vendorId;
     const [docs, cois, submissions, msas, notices] = await Promise.all([
       prisma.vendorComplianceDocuments.findMany({
-        where: { vendor_id: vendorId, document_type: { in: AGREEMENTS.map((a) => a.type) } },
+        where: { vendor_id: vendorId, document_type: { in: [...AGREEMENTS.map((a) => a.type), "W-9"] } },
       }),
       prisma.vendorCOIs.findMany({ where: { vendor_id: vendorId }, orderBy: [{ expiration_date: "desc" }, { id: "desc" }] }),
       prisma.vendorCOISubmissions.findMany({
@@ -93,7 +93,7 @@ export default function portalDocumentsRouter(prisma) {
     // Work order agreements: the latest that counts for each work order.
     const byWo = new Map();
     for (const m of msas) {
-      const state = docState(m.status);
+      const state = docState(m);
       if (!state || !m.WorkOrder) continue;
       const prev = byWo.get(m.work_order_id);
       if (!prev || (state === "waiting" && prev.state !== "waiting")) byWo.set(m.work_order_id, { m, state });
@@ -141,15 +141,15 @@ export default function portalDocumentsRouter(prisma) {
         can_download: Boolean(m.pandadoc_id) && state !== "preparing",
       })),
       notices: notices
-        .filter((n) => docState(n.status) && docState(n.status) !== "preparing")
+        .filter((n) => docState(n) && docState(n) !== "preparing")
         .map((n) => ({
           id: n.id,
           type: n.notice_type,
           label: NOTICE_LABELS[n.notice_type] ?? "Notice",
-          status: docState(n.status),
+          status: docState(n),
           date_sent: n.date_sent,
           date_completed: n.date_completed,
-          can_sign: docState(n.status) === "waiting" && Boolean(n.pandadoc_id),
+          can_sign: docState(n) === "waiting" && Boolean(n.pandadoc_id),
           can_download: Boolean(n.pandadoc_id),
         })),
     };
@@ -220,7 +220,7 @@ export default function portalDocumentsRouter(prisma) {
         return sendFile(res, file, row.file_name, download);
       }
       const doc = await pandadocFor(req, kind, id);
-      if (docState(doc.row.status) === "preparing") throw new DocError(409, "This document isn't ready yet.");
+      if (docState(doc.row) === "preparing") throw new DocError(409, "This document isn't ready yet.");
       const file = await downloadDocument(doc.row.pandadoc_id, { senderId: doc.senderId });
       sendFile(res, file, `${doc.name}.pdf`, download);
     } catch (e) {
@@ -231,8 +231,8 @@ export default function portalDocumentsRouter(prisma) {
   router.post("/sign/:kind/:id", async (req, res) => {
     try {
       const doc = await pandadocFor(req, req.params.kind, req.params.id);
-      if (docState(doc.row.status) !== "waiting") {
-        throw new DocError(409, docState(doc.row.status) === "signed" ? "This one's already signed." : "This document isn't ready to sign.");
+      if (docState(doc.row) !== "waiting") {
+        throw new DocError(409, docState(doc.row) === "signed" ? "This one's already signed." : "This document isn't ready to sign.");
       }
       const { url } = await signingLink(doc.row.pandadoc_id, { senderId: doc.senderId });
       await logActivity(prisma, {
