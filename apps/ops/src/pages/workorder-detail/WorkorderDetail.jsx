@@ -31,6 +31,7 @@ import {
 } from "./WorkOrderDetailProvider";
 
 import Tooltip from "@mui/material/Tooltip";
+import DuplicateWorkOrderButton from "../../components/WorkOrders/DuplicateWorkOrderButton";
 
 function WorkOrderDetail() {
   const { id } = useParams();
@@ -81,7 +82,12 @@ function WorkOrderDetailLayout({ id }) {
                 ? "In finance with its parent; change it there"
                 : undefined
             }
-            actions={<PhaseActions />}
+            actions={
+              <>
+                <DuplicateWorkOrderButton workOrderId={Number(id)} />{" "}
+                <PhaseActions />
+              </>
+            }
             onStatusChange={updateStatus}
             breadcrumbs={[
               { label: "Work Orders", href: "/workorders" },
