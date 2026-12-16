@@ -2,11 +2,13 @@ import { Router } from "express";
 import prisma from "../db.js";
 import { changesFor, describeUpdate, logActivity } from "../utils/logActivity.js";
 
-// Fields that can be updated in a contact
+// Fields that can be updated in a contact. `phone` is the office number (the
+// UI calls it Office); `mobile` is the cell.
 const CONTACT_ALLOWED_FIELDS = new Set([
   "name",
   "email",
   "phone",
+  "mobile",
   "contact_role_id",
 ]);
 
@@ -29,6 +31,7 @@ function makeContactRoutes({ delegate, foreignKey, entityTypeId }) {
       name: body.name,
       email: body.email,
       phone: body.phone,
+      mobile: body.mobile || null,
       contact_role_id: body.contact_role_id,
     };
 
@@ -111,6 +114,8 @@ function makeContactRoutes({ delegate, foreignKey, entityTypeId }) {
         const what = describeUpdate(
           changesFor(changedFields, {
             contact_role_id: { label: "role", show: () => updated.ContactRole?.name },
+            phone: { label: "office phone" },
+            mobile: { label: "mobile phone" },
           }),
         );
         if (what) {

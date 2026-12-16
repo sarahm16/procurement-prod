@@ -1,15 +1,14 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import {
+  Autocomplete,
   Box,
   Button,
   Checkbox,
-  Chip,
   Divider,
   FormControl,
   FormControlLabel,
   InputLabel,
   MenuItem,
-  OutlinedInput,
   Select,
   Stack,
   TextField,
@@ -17,24 +16,24 @@ import {
 } from "@mui/material";
 import { usePlacesWidget } from "react-google-autocomplete";
 import { useTrades } from "../../*/hooks/useTrades";
-import useAuthenticatedUser from "../../*/hooks/useAuthenticatedUser";
 
 /**
- * VendorForm
- *
- * Drop this inside your "Create New Item" drawer body.
+ * VendorForm — the "Create New Vendor" drawer body.
  *
  * Props:
- *  - trades:    array of { id, name } available trades for the multi-select
- *  - onSubmit:  (vendorPayload) => Promise|void  -- called with the form data
- *  - onClose:  () => void                       -- close the drawer
- *  - submitting: boolean                         -- disables buttons while in flight
+ *  - onSubmit:   (payload) => Promise<boolean|void>. Return false if it failed,
+ *                so the form keeps what was typed.
+ *  - onClose:    () => void
+ *  - submitting: boolean
  *
- * Notes:
- *  - sandbox defaults to true (per your request)
- *  - status_id defaults to 1
- *  - sarlaccId is intentionally omitted (only set on migrated vendors)
- *  - trade_ids is sent as an array of integers
+ * Sends:
+ *   { company, quickbooks_id, sandbox, status_id, mailing_*, lat, lng,
+ *     billing_*, trade_ids, contact: { name, email, phone, mobile } }
+ * The contact goes into VendorContacts as the Primary contact (see
+ * routes/createVendorRoute.js). `phone` is the office number.
+ *
+ * "Same as mailing" copies the mailing address into billing when the vendor
+ * is created, so later edits to the mailing address are always included.
  */
 
 const SECTION_LABEL_SX = {
@@ -48,56 +47,9 @@ const SECTION_LABEL_SX = {
 };
 
 const US_STATES = [
-  "AL",
-  "AK",
-  "AZ",
-  "AR",
-  "CA",
-  "CO",
-  "CT",
-  "DE",
-  "FL",
-  "GA",
-  "HI",
-  "ID",
-  "IL",
-  "IN",
-  "IA",
-  "KS",
-  "KY",
-  "LA",
-  "ME",
-  "MD",
-  "MA",
-  "MI",
-  "MN",
-  "MS",
-  "MO",
-  "MT",
-  "NE",
-  "NV",
-  "NH",
-  "NJ",
-  "NM",
-  "NY",
-  "NC",
-  "ND",
-  "OH",
-  "OK",
-  "OR",
-  "PA",
-  "RI",
-  "SC",
-  "SD",
-  "TN",
-  "TX",
-  "UT",
-  "VT",
-  "VA",
-  "WA",
-  "WV",
-  "WI",
-  "WY",
+  "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY",
+  "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND",
+  "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
 ];
 
 const initialState = {
@@ -105,9 +57,9 @@ const initialState = {
   sandbox: true,
   status_id: 1,
   contact_name: "",
-  contact_phone: "",
-  contact_phone2: "",
   contact_email: "",
+  contact_phone: "",
+  contact_mobile: "",
   quickbooks_id: "",
   mailing_address: "",
   mailing_address2: "",
@@ -124,45 +76,99 @@ const initialState = {
   trade_ids: [],
 };
 
-/**
- * Pulls the parts we care about out of a Google Place result.
- */
-const parseGooglePlace = (place) => {
-  const parts = {
-    address: "",
-    city: "",
-    state: "",
-    zipcode: "",
-    lat: null,
-    lng: null,
-  };
-  if (!place) return parts;
+const ADDRESS_PARTS = ["address", "address2", "city", "state", "zipcode"];
 
+/** Pulls the parts we care about out of a Google Place result. */
+const parseGooglePlace = (place) => {
+  const parts = { address: "", city: "", state: "", zipcode: "", lat: null, lng: null };
+  if (!place) return parts;
   let streetNumber = "";
   let route = "";
-
   (place.address_components || []).forEach((c) => {
     const t = c.types || [];
     if (t.includes("street_number")) streetNumber = c.long_name;
     if (t.includes("route")) route = c.long_name;
     if (t.includes("locality")) parts.city = c.long_name;
-    // some addresses don't have locality - fall back to sublocality / postal_town
     if (!parts.city && t.includes("sublocality")) parts.city = c.long_name;
     if (!parts.city && t.includes("postal_town")) parts.city = c.long_name;
     if (t.includes("administrative_area_level_1")) parts.state = c.short_name;
     if (t.includes("postal_code")) parts.zipcode = c.long_name;
   });
-
   parts.address = `${streetNumber} ${route}`.trim();
-
   const loc = place.geometry?.location;
   if (loc) {
     parts.lat = typeof loc.lat === "function" ? loc.lat() : loc.lat;
     parts.lng = typeof loc.lng === "function" ? loc.lng() : loc.lng;
   }
-
   return parts;
 };
+
+/** "123 Main St, Suite 4, Austin, TX 78701" */
+const addressLine = (f, prefix) => {
+  const v = (k) => (f[`${prefix}_${k}`] ?? "").trim();
+  const cityLine = [v("city"), [v("state"), v("zipcode")].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+  return [v("address"), v("address2"), cityLine].filter(Boolean).join(", ");
+};
+
+/** The address fields for mailing or billing. */
+function AddressFields({ form, prefix, setField, autocompleteRef }) {
+  const f = (k) => `${prefix}_${k}`;
+  return (
+    <Stack spacing={2}>
+      <TextField
+        label="Search Address"
+        placeholder="Start typing an address…"
+        fullWidth
+        size="small"
+        inputRef={autocompleteRef}
+        defaultValue=""
+        helperText="Selecting a result fills in the fields below"
+      />
+      <TextField
+        label="Street Address"
+        fullWidth
+        size="small"
+        value={form[f("address")]}
+        onChange={setField(f("address"))}
+        InputLabelProps={{ shrink: Boolean(form[f("address")]) }}
+      />
+      <TextField label="Apt / Suite / Unit" fullWidth size="small" value={form[f("address2")]} onChange={setField(f("address2"))} />
+      <Stack direction="row" spacing={2}>
+        <TextField
+          label="City"
+          fullWidth
+          size="small"
+          value={form[f("city")]}
+          onChange={setField(f("city"))}
+          InputLabelProps={{ shrink: Boolean(form[f("city")]) }}
+        />
+        <FormControl size="small" sx={{ minWidth: 100 }}>
+          <InputLabel id={`${prefix}-state-label`} shrink={Boolean(form[f("state")])}>
+            State
+          </InputLabel>
+          <Select labelId={`${prefix}-state-label`} label="State" value={form[f("state")]} onChange={setField(f("state"))}>
+            <MenuItem value="">
+              <em>—</em>
+            </MenuItem>
+            {US_STATES.map((s) => (
+              <MenuItem key={s} value={s}>
+                {s}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        <TextField
+          label="ZIP"
+          size="small"
+          sx={{ width: 110 }}
+          value={form[f("zipcode")]}
+          onChange={setField(f("zipcode"))}
+          InputLabelProps={{ shrink: Boolean(form[f("zipcode")]) }}
+        />
+      </Stack>
+    </Stack>
+  );
+}
 
 export default function VendorForm({ onSubmit, onClose, submitting = false }) {
   const [form, setForm] = useState(initialState);
@@ -170,12 +176,13 @@ export default function VendorForm({ onSubmit, onClose, submitting = false }) {
   const [errors, setErrors] = useState({});
 
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
-
-  const { user } = useAuthenticatedUser();
-
-  console.log("VendorForm user", user);
-
   const { data: trades = [] } = useTrades();
+
+  const placesOptions = {
+    types: ["address"],
+    componentRestrictions: { country: "us" },
+    fields: ["address_components", "geometry"],
+  };
 
   // Google Places: mailing
   const { ref: mailingAutocompleteRef } = usePlacesWidget({
@@ -190,20 +197,9 @@ export default function VendorForm({ onSubmit, onClose, submitting = false }) {
         mailing_zipcode: p.zipcode,
         lat: p.lat,
         lng: p.lng,
-        // mirror to billing if the user has "same as mailing" checked
-        ...(sameAsMailing && {
-          billing_address: p.address,
-          billing_city: p.city,
-          billing_state: p.state,
-          billing_zipcode: p.zipcode,
-        }),
       }));
     },
-    options: {
-      types: ["address"],
-      componentRestrictions: { country: "us" },
-      fields: ["address_components", "geometry"],
-    },
+    options: placesOptions,
   });
 
   // Google Places: billing
@@ -219,28 +215,8 @@ export default function VendorForm({ onSubmit, onClose, submitting = false }) {
         billing_zipcode: p.zipcode,
       }));
     },
-    options: {
-      types: ["address"],
-      componentRestrictions: { country: "us" },
-      fields: ["address_components", "geometry"],
-    },
+    options: placesOptions,
   });
-
-  // When "same as mailing" is toggled on, copy current mailing values to billing.
-  // When toggled off, leave whatever's there so the user can edit freely.
-  useEffect(() => {
-    if (sameAsMailing) {
-      setForm((prev) => ({
-        ...prev,
-        billing_address: prev.mailing_address,
-        billing_address2: prev.mailing_address2,
-        billing_city: prev.mailing_city,
-        billing_state: prev.mailing_state,
-        billing_zipcode: prev.mailing_zipcode,
-      }));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sameAsMailing]);
 
   const setField = (field) => (e) => {
     const value = e?.target ? e.target.value : e;
@@ -248,58 +224,67 @@ export default function VendorForm({ onSubmit, onClose, submitting = false }) {
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
   };
 
-  const handleTradesChange = (e) => {
-    const value = e.target.value;
-    setForm((prev) => ({
-      ...prev,
-      trade_ids:
-        typeof value === "string" ? value.split(",").map(Number) : value,
-    }));
-  };
 
   const validate = () => {
     const next = {};
     if (!form.company.trim()) next.company = "Company name is required";
-    if (form.contact_email && !/^\S+@\S+\.\S+$/.test(form.contact_email)) {
+    if (form.contact_email && !/^\S+@\S+\.\S+$/.test(form.contact_email.trim())) {
       next.contact_email = "Enter a valid email";
+    }
+    if (!form.contact_name.trim() && (form.contact_email || form.contact_phone || form.contact_mobile)) {
+      next.contact_name = "Add the contact's name, or clear their details";
     }
     setErrors(next);
     return Object.keys(next).length === 0;
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!validate()) return;
-    onSubmit?.(form);
-    onClose?.();
+  /** What goes to POST /api/vendors. */
+  const buildPayload = () => {
+    const { contact_name, contact_email, contact_phone, contact_mobile, ...vendor } = form;
+    // "Same as mailing": billing is the mailing address as it is now.
+    if (sameAsMailing) {
+      for (const k of ADDRESS_PARTS) vendor[`billing_${k}`] = vendor[`mailing_${k}`];
+    }
+    return {
+      ...vendor,
+      contact: contact_name.trim()
+        ? { name: contact_name, email: contact_email, phone: contact_phone, mobile: contact_mobile }
+        : null,
+    };
   };
 
-  const handleReset = () => {
+  const reset = () => {
     setForm(initialState);
     setSameAsMailing(false);
     setErrors({});
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!validate()) return;
+    const ok = await onSubmit?.(buildPayload());
+    if (ok !== false) reset();
+  };
+
+  const handleCancel = () => {
+    reset();
     onClose?.();
   };
 
-  // Map trade id -> name for the multi-select chip rendering
-  const tradeNameById = useMemo(() => {
-    const map = new Map();
-    trades.forEach((t) => map.set(t.id, t.name));
-    return map;
-  }, [trades]);
+  const sortedTrades = useMemo(() => [...trades].sort((a, b) => String(a.name).localeCompare(String(b.name))), [trades]);
+  const selectedTrades = useMemo(
+    () => form.trade_ids.map((id) => trades.find((t) => t.id === id) ?? { id, name: String(id) }),
+    [form.trade_ids, trades],
+  );
+
+  const mailingText = addressLine(form, "mailing");
 
   return (
     <Box
       component="form"
       onSubmit={handleSubmit}
       noValidate
-      sx={{
-        p: 3,
-        display: "flex",
-        flexDirection: "column",
-        gap: 3,
-        height: "100%",
-      }}
+      sx={{ p: 3, display: "flex", flexDirection: "column", gap: 3, height: "100%" }}
     >
       {/* COMPANY ------------------------------------------------------- */}
       <Box>
@@ -315,13 +300,7 @@ export default function VendorForm({ onSubmit, onClose, submitting = false }) {
             error={Boolean(errors.company)}
             helperText={errors.company}
           />
-          <TextField
-            label="QuickBooks ID"
-            fullWidth
-            size="small"
-            value={form.quickbooks_id}
-            onChange={setField("quickbooks_id")}
-          />
+          <TextField label="QuickBooks ID" fullWidth size="small" value={form.quickbooks_id} onChange={setField("quickbooks_id")} />
         </Stack>
       </Box>
 
@@ -337,6 +316,8 @@ export default function VendorForm({ onSubmit, onClose, submitting = false }) {
             size="small"
             value={form.contact_name}
             onChange={setField("contact_name")}
+            error={Boolean(errors.contact_name)}
+            helperText={errors.contact_name ?? "Added to the vendor's Contacts as the Primary contact"}
           />
           <TextField
             label="Email"
@@ -349,20 +330,8 @@ export default function VendorForm({ onSubmit, onClose, submitting = false }) {
             helperText={errors.contact_email}
           />
           <Stack direction="row" spacing={2}>
-            <TextField
-              label="Phone"
-              fullWidth
-              size="small"
-              value={form.contact_phone}
-              onChange={setField("contact_phone")}
-            />
-            <TextField
-              label="Alt. Phone"
-              fullWidth
-              size="small"
-              value={form.contact_phone2}
-              onChange={setField("contact_phone2")}
-            />
+            <TextField label="Office" fullWidth size="small" value={form.contact_phone} onChange={setField("contact_phone")} />
+            <TextField label="Mobile" fullWidth size="small" value={form.contact_mobile} onChange={setField("contact_mobile")} />
           </Stack>
         </Stack>
       </Box>
@@ -372,100 +341,18 @@ export default function VendorForm({ onSubmit, onClose, submitting = false }) {
       {/* MAILING ADDRESS ---------------------------------------------- */}
       <Box>
         <Typography sx={SECTION_LABEL_SX}>Mailing Address</Typography>
-        <Stack spacing={2}>
-          <TextField
-            label="Search Address"
-            placeholder="Start typing an address…"
-            fullWidth
-            size="small"
-            inputRef={mailingAutocompleteRef}
-            // value is uncontrolled here — the autocomplete owns the input;
-            // we mirror the parsed pieces into the fields below.
-            defaultValue=""
-            helperText="Selecting a result fills in the fields below"
-          />
-          <TextField
-            label="Street Address"
-            fullWidth
-            size="small"
-            value={form.mailing_address}
-            onChange={setField("mailing_address")}
-            InputLabelProps={{ shrink: Boolean(form.mailing_address) }}
-          />
-          <TextField
-            label="Apt / Suite / Unit"
-            fullWidth
-            size="small"
-            value={form.mailing_address2}
-            onChange={setField("mailing_address2")}
-          />
-          <Stack direction="row" spacing={2}>
-            <TextField
-              label="City"
-              fullWidth
-              size="small"
-              value={form.mailing_city}
-              onChange={setField("mailing_city")}
-              InputLabelProps={{ shrink: Boolean(form.mailing_city) }}
-            />
-            <FormControl size="small" sx={{ minWidth: 100 }}>
-              <InputLabel
-                id="mailing-state-label"
-                shrink={Boolean(form.mailing_state)}
-              >
-                State
-              </InputLabel>
-              <Select
-                labelId="mailing-state-label"
-                label="State"
-                value={form.mailing_state}
-                onChange={setField("mailing_state")}
-                displayEmpty
-              >
-                <MenuItem value="">
-                  <em>—</em>
-                </MenuItem>
-                {US_STATES.map((s) => (
-                  <MenuItem key={s} value={s}>
-                    {s}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-            <TextField
-              label="ZIP"
-              size="small"
-              sx={{ width: 110 }}
-              value={form.mailing_zipcode}
-              onChange={setField("mailing_zipcode")}
-              InputLabelProps={{ shrink: Boolean(form.mailing_zipcode) }}
-            />
-          </Stack>
-        </Stack>
+        <AddressFields form={form} prefix="mailing" setField={setField} autocompleteRef={mailingAutocompleteRef} />
       </Box>
 
       <Divider />
 
       {/* BILLING ADDRESS ---------------------------------------------- */}
       <Box>
-        <Stack
-          direction="row"
-          alignItems="center"
-          justifyContent="space-between"
-          sx={{ mb: 1.5 }}
-        >
-          <Typography sx={{ ...SECTION_LABEL_SX, mb: 0 }}>
-            Billing Address
-          </Typography>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
+          <Typography sx={{ ...SECTION_LABEL_SX, mb: 0 }}>Billing Address</Typography>
           <FormControlLabel
             sx={{ m: 0 }}
-            control={
-              <Checkbox
-                size="small"
-                checked={sameAsMailing}
-                onChange={(e) => setSameAsMailing(e.target.checked)}
-              />
-            }
+            control={<Checkbox size="small" checked={sameAsMailing} onChange={(e) => setSameAsMailing(e.target.checked)} />}
             label={
               <Typography variant="caption" sx={{ textTransform: "none" }}>
                 Same as mailing
@@ -474,76 +361,15 @@ export default function VendorForm({ onSubmit, onClose, submitting = false }) {
           />
         </Stack>
 
-        {!sameAsMailing && (
-          <Stack spacing={2}>
-            <TextField
-              label="Search Address"
-              placeholder="Start typing an address…"
-              fullWidth
-              size="small"
-              inputRef={billingAutocompleteRef}
-              defaultValue=""
-              helperText="Selecting a result fills in the fields below"
-            />
-            <TextField
-              label="Street Address"
-              fullWidth
-              size="small"
-              value={form.billing_address}
-              onChange={setField("billing_address")}
-              InputLabelProps={{ shrink: Boolean(form.billing_address) }}
-            />
-            <TextField
-              label="Apt / Suite / Unit"
-              fullWidth
-              size="small"
-              value={form.billing_address2}
-              onChange={setField("billing_address2")}
-            />
-            <Stack direction="row" spacing={2}>
-              <TextField
-                label="City"
-                fullWidth
-                size="small"
-                value={form.billing_city}
-                onChange={setField("billing_city")}
-                InputLabelProps={{ shrink: Boolean(form.billing_city) }}
-              />
-              <FormControl size="small" sx={{ minWidth: 100 }}>
-                <InputLabel
-                  id="billing-state-label"
-                  shrink={Boolean(form.billing_state)}
-                >
-                  State
-                </InputLabel>
-                <Select
-                  labelId="billing-state-label"
-                  label="State"
-                  value={form.billing_state}
-                  onChange={setField("billing_state")}
-                  displayEmpty
-                >
-                  <MenuItem value="">
-                    <em>—</em>
-                  </MenuItem>
-                  {US_STATES.map((s) => (
-                    <MenuItem key={s} value={s}>
-                      {s}
-                    </MenuItem>
-                  ))}
-                </Select>
-              </FormControl>
-              <TextField
-                label="ZIP"
-                size="small"
-                sx={{ width: 110 }}
-                value={form.billing_zipcode}
-                onChange={setField("billing_zipcode")}
-                InputLabelProps={{ shrink: Boolean(form.billing_zipcode) }}
-              />
-            </Stack>
-          </Stack>
+        {sameAsMailing && (
+          <Typography variant="body2" sx={{ color: mailingText ? "text.primary" : "text.disabled", px: 1.5, py: 1, bgcolor: "action.hover", borderRadius: 1 }}>
+            {mailingText || "Fill in the mailing address above; billing will match it."}
+          </Typography>
         )}
+        {/* Kept mounted while hidden so the billing address search stays hooked up. */}
+        <Box sx={{ display: sameAsMailing ? "none" : "block" }}>
+          <AddressFields form={form} prefix="billing" setField={setField} autocompleteRef={billingAutocompleteRef} />
+        </Box>
       </Box>
 
       <Divider />
@@ -551,42 +377,35 @@ export default function VendorForm({ onSubmit, onClose, submitting = false }) {
       {/* TRADES -------------------------------------------------------- */}
       <Box>
         <Typography sx={SECTION_LABEL_SX}>Trades</Typography>
-        <FormControl fullWidth size="small">
-          <InputLabel id="trades-label">Select Trades</InputLabel>
-          <Select
-            labelId="trades-label"
-            multiple
-            value={form.trade_ids}
-            onChange={handleTradesChange}
-            input={<OutlinedInput label="Select Trades" />}
-            renderValue={(selected) => (
-              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                {selected.map((id) => (
-                  <Chip
-                    key={id}
-                    label={tradeNameById.get(id) || id}
-                    size="small"
-                    color="primary"
-                    variant="outlined"
-                  />
-                ))}
-              </Box>
-            )}
-            MenuProps={{
-              PaperProps: { style: { maxHeight: 320 } },
-            }}
-          >
-            {trades.map((t) => (
-              <MenuItem key={t.id} value={t.id}>
-                <Checkbox
-                  checked={form.trade_ids.indexOf(t.id) > -1}
-                  size="small"
-                />
+        {/* Type to search; pick as many as apply. */}
+        <Autocomplete
+          multiple
+          size="small"
+          options={sortedTrades}
+          value={selectedTrades}
+          onChange={(_, picked) => setForm((prev) => ({ ...prev, trade_ids: picked.map((t) => t.id) }))}
+          getOptionLabel={(t) => t.name ?? ""}
+          isOptionEqualToValue={(a, b) => a.id === b.id}
+          disableCloseOnSelect
+          filterSelectedOptions={false}
+          noOptionsText="No trades match"
+          renderOption={(props, t, { selected }) => {
+            const { key, ...rest } = props;
+            return (
+              <li key={key} {...rest}>
+                <Checkbox size="small" checked={selected} sx={{ mr: 1, p: 0.5 }} />
                 {t.name}
-              </MenuItem>
-            ))}
-          </Select>
-        </FormControl>
+              </li>
+            );
+          }}
+          renderInput={(params) => (
+            <TextField {...params} label="Trades" placeholder={selectedTrades.length ? "" : "Search trades…"} />
+          )}
+          slotProps={{
+            chip: { size: "small", color: "primary", variant: "outlined" },
+            listbox: { style: { maxHeight: 320 } },
+          }}
+        />
       </Box>
 
       {/* ACTIONS ------------------------------------------------------- */}
@@ -595,30 +414,12 @@ export default function VendorForm({ onSubmit, onClose, submitting = false }) {
         direction="row"
         spacing={1.5}
         justifyContent="flex-end"
-        sx={{
-          position: "sticky",
-          bottom: 0,
-          pt: 2,
-          mt: "auto",
-          backgroundColor: "background.paper",
-          borderTop: 1,
-          borderColor: "divider",
-        }}
+        sx={{ position: "sticky", bottom: 0, pt: 2, mt: "auto", backgroundColor: "background.paper", borderTop: 1, borderColor: "divider" }}
       >
-        <Button
-          variant="text"
-          color="inherit"
-          onClick={handleReset}
-          disabled={submitting}
-        >
+        <Button variant="text" color="inherit" onClick={handleCancel} disabled={submitting}>
           Cancel
         </Button>
-        <Button
-          type="submit"
-          variant="contained"
-          color="secondary"
-          disabled={submitting}
-        >
+        <Button type="submit" variant="contained" color="secondary" disabled={submitting}>
           {submitting ? "Creating…" : "Create Vendor"}
         </Button>
       </Stack>

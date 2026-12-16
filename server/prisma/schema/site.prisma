@@ -35,6 +35,7 @@ model SiteContacts {
   name            String       @db.VarChar(100)
   email           String?      @db.VarChar(100)
   phone           String?      @db.VarChar(100)
+  mobile          String?      @db.VarChar(100)
   site_id         Int
   contact_role_id Int
   

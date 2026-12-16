@@ -33,6 +33,7 @@ import {
   vendorListExtras,
   EMPTY_EXTRAS,
 } from "../services/vendors/vendorListExtras.js";
+import { registerCreateVendorRoute } from "./createVendorRoute.js";
 
 // Use MEMORY storage — the file stays in RAM as a Buffer, we hand it straight
 // to blob storage, nothing touches local disk (which is ephemeral on Azure anyway).
@@ -128,6 +129,7 @@ export default function vendorsRouter(prisma) {
   registerTerminationRoutes(router, prisma);
   registerWarningRoutes(router, prisma);
   registerMiscDocumentRoutes(router, prisma);
+  registerCreateVendorRoute(router, prisma);
   registerCoiReviewRoutes(router, prisma);
 
   router.get("/", async (req, res) => {
@@ -220,52 +222,6 @@ export default function vendorsRouter(prisma) {
         });
       } else {
         console.error("Error fetching vendor:", error);
-        res.status(500).json({ error: "Internal Server Error" });
-      }
-    }
-  });
-
-  // POST /api/vendors
-  router.post("/", async (req, res) => {
-    console.log("Body", req.body);
-    try {
-      const { trade_ids, user_id, ...vendorData } = req.body; // Extract trade_ids, first activity log, and vendor data
-      console.log("Vendor Data:", vendorData);
-      console.log("Trade IDs:", trade_ids);
-
-      const createdVendor = await prisma.vendors.create({
-        data: vendorData,
-      });
-      console.log("Vendor created:", createdVendor);
-
-      const createdTrades = await prisma.vendorTrades.createMany({
-        data: (trade_ids || []).map((trade_id) => ({
-          vendor_id: createdVendor.id,
-          trade_id,
-        })),
-      });
-      console.log("Vendor-Trades associations created:", createdTrades.count);
-
-      if (Number(user_id)) {
-        await logActivity(prisma, {
-          entityTypeId: entity_type_id,
-          entityId: createdVendor.id,
-          userId: user_id,
-          action: "Created the vendor",
-        });
-      }
-
-      res.status(201).json(createdVendor);
-    } catch (error) {
-      if (error instanceof PrismaClientKnownRequestError) {
-        console.error("Prisma error creating vendor:", error);
-        res.status(400).json({
-          error: "Database Error",
-          code: error.code,
-          message: error.message,
-        });
-      } else {
-        console.error("Error creating vendor:", error);
         res.status(500).json({ error: "Internal Server Error" });
       }
     }

@@ -48,6 +48,7 @@ model VendorContacts {
   name            String       @db.VarChar(100)
   email           String?      @db.VarChar(100)
   phone           String?      @db.VarChar(100)
+  mobile          String?      @db.VarChar(100)
   vendor_id       Int
   contact_role_id Int
   ContactRole     ContactRoles @relation(fields: [contact_role_id], references: [id], onUpdate: NoAction)

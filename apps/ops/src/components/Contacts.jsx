@@ -17,6 +17,7 @@ import PersonAddAltOutlinedIcon from "@mui/icons-material/PersonAddAltOutlined";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import EmailOutlinedIcon from "@mui/icons-material/EmailOutlined";
 import PhoneOutlinedIcon from "@mui/icons-material/PhoneOutlined";
+import SmartphoneOutlinedIcon from "@mui/icons-material/SmartphoneOutlined";
 import CheckIcon from "@mui/icons-material/Check";
 import CloseIcon from "@mui/icons-material/Close";
 import PeopleOutlineIcon from "@mui/icons-material/PeopleOutline";
@@ -35,7 +36,35 @@ const initials = (name) =>
 // primary convention — contact_role_id === 1 (matches the app's convention)
 const isPrimary = (c) => c.contact_role_id === 1 || c.is_primary;
 
-const emptyDraft = { name: "", email: "", phone: "", contact_role_id: "" };
+// `phone` is the office number (the column keeps its old name); `mobile` is
+// the cell.
+const emptyDraft = { name: "", email: "", phone: "", mobile: "", contact_role_id: "" };
+
+/** One phone number with its label, or a dash. */
+function PhoneLine({ icon: Icon, label, number }) {
+  return (
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+      <Icon sx={{ fontSize: 16, color: "text.disabled" }} titleAccess={label} />
+      {number ? (
+        <Typography
+          component="a"
+          href={`tel:${number.replace(/[^\d+]/g, "")}`}
+          sx={{
+            fontSize: "0.82rem",
+            color: "text.primary",
+            textDecoration: "none",
+            "&:hover": { textDecoration: "underline" },
+          }}
+        >
+          {number}
+        </Typography>
+      ) : (
+        <Typography sx={{ fontSize: "0.82rem", color: "text.disabled" }}>—</Typography>
+      )}
+      <Typography sx={{ fontSize: "0.7rem", color: "text.disabled" }}>{label}</Typography>
+    </Box>
+  );
+}
 
 function ContactCard({
   contact,
@@ -50,6 +79,7 @@ function ContactCard({
     name: contact.name ?? "",
     email: contact.email ?? "",
     phone: contact.phone ?? "",
+    mobile: contact.mobile ?? "",
   });
 
   const primary = isPrimary(contact);
@@ -164,10 +194,18 @@ function ContactCard({
             />
             <TextField
               size="small"
-              label="Phone"
+              label="Office"
               value={draft.phone}
               onChange={(e) =>
                 setDraft((d) => ({ ...d, phone: e.target.value }))
+              }
+            />
+            <TextField
+              size="small"
+              label="Mobile"
+              value={draft.mobile}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, mobile: e.target.value }))
               }
             />
             <Box
@@ -220,31 +258,8 @@ function ContactCard({
                 </Typography>
               )}
             </Box>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-              <PhoneOutlinedIcon
-                sx={{ fontSize: 16, color: "text.disabled" }}
-              />
-              {contact.phone ? (
-                <Typography
-                  component="a"
-                  href={`tel:${contact.phone}`}
-                  sx={{
-                    fontSize: "0.82rem",
-                    color: "text.primary",
-                    textDecoration: "none",
-                    "&:hover": { textDecoration: "underline" },
-                  }}
-                >
-                  {contact.phone}
-                </Typography>
-              ) : (
-                <Typography
-                  sx={{ fontSize: "0.82rem", color: "text.disabled" }}
-                >
-                  —
-                </Typography>
-              )}
-            </Box>
+            <PhoneLine icon={PhoneOutlinedIcon} label="Office" number={contact.phone} />
+            <PhoneLine icon={SmartphoneOutlinedIcon} label="Mobile" number={contact.mobile} />
           </Box>
         )}
       </Box>
@@ -399,10 +414,18 @@ export default function Contacts({
             />
             <TextField
               size="small"
-              label="Phone"
+              label="Office"
               value={draft.phone}
               onChange={(e) =>
                 setDraft((d) => ({ ...d, phone: e.target.value }))
+              }
+            />
+            <TextField
+              size="small"
+              label="Mobile"
+              value={draft.mobile}
+              onChange={(e) =>
+                setDraft((d) => ({ ...d, mobile: e.target.value }))
               }
             />
           </Box>

@@ -60,6 +60,7 @@ model ClientContacts {
   name            String       @db.VarChar(100)
   email           String?      @db.VarChar(100)
   phone           String?      @db.VarChar(100)
+  mobile          String?      @db.VarChar(100)
   client_id       Int
   contact_role_id Int
   created_at      DateTime     @default(now())
