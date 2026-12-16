@@ -182,6 +182,18 @@ function CreateWorkorderForm({
 
   const parentHasVendor = isChild && Boolean(woVendorId(parent));
 
+  const sortedEmployees = useMemo(
+    () =>
+      [...employees].sort((a, b) =>
+        String(a.name).localeCompare(String(b.name)),
+      ),
+    [employees],
+  );
+  const employeesById = useMemo(
+    () => new Map(employees.map((e) => [e.id, e])),
+    [employees],
+  );
+
   const updateService = (key, field, value) =>
     setServices((prev) =>
       prev.map((s) => (s.key === key ? { ...s, [field]: value } : s)),
@@ -613,29 +625,35 @@ function CreateWorkorderForm({
           Role Assignments
         </Typography>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
-          {roles.map((role) => (
-            <TextField
-              key={role.id}
-              select
-              SelectProps={{ multiple: true }}
-              label={role.InternalRole?.name ?? role.name}
-              size="small"
-              value={roleAssignments[role.internal_role_id ?? role.id] ?? []}
-              onChange={(e) =>
-                setRoleAssignments((prev) => ({
-                  ...prev,
-                  [role.internal_role_id ?? role.id]: e.target.value,
-                }))
-              }
-              fullWidth
-            >
-              {employees.map((emp) => (
-                <MenuItem key={emp.id} value={emp.id}>
-                  {emp.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          ))}
+          {roles.map((role) => {
+            const key = role.internal_role_id ?? role.id;
+            const selected =
+              employeesById.get((roleAssignments[key] ?? [])[0]) ?? null;
+            return (
+              <Autocomplete
+                key={role.id}
+                size="small"
+                options={sortedEmployees}
+                value={selected}
+                onChange={(_, person) =>
+                  setRoleAssignments((prev) => ({
+                    ...prev,
+                    [key]: person ? [person.id] : [],
+                  }))
+                }
+                getOptionLabel={(e) => e.name ?? ""}
+                isOptionEqualToValue={(a, b) => a.id === b.id}
+                noOptionsText="No one matches"
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label={role.InternalRole?.name ?? role.name}
+                    placeholder="Search people…"
+                  />
+                )}
+              />
+            );
+          })}
         </Box>
       </Box>
 
