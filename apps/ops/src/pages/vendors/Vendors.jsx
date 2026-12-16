@@ -394,10 +394,10 @@ const createdAtColumn = {
   valueGetter: (value) => (value ? new Date(value) : null),
 };
 
-// Email starts hidden to make room; Columns → Email brings it back.
-const GRID_INITIAL_STATE = {
-  columns: { columnVisibilityModel: { primary_contact_email: false } },
-};
+// // Email starts hidden to make room; Columns → Email brings it back.
+// const GRID_INITIAL_STATE = {
+//   columns: { columnVisibilityModel: { primary_contact_: true } },
+// };
 
 /* ── Page ─────────────────────────────────────────────────────────────── */
 
@@ -778,7 +778,7 @@ function Vendors() {
           onSearchChange={setSearch}
           searchPlaceholder="Search vendors, contacts, trades, places, people…"
           exportFileName="vendors"
-          initialState={GRID_INITIAL_STATE}
+          // initialState={GRID_INITIAL_STATE}
         />
       </ListPageLayout>
     </>
