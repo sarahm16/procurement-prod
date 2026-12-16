@@ -613,6 +613,14 @@ function Workorders() {
         type: "date",
       },
       {
+        field: "created_at",
+        headerName: "Created",
+        width: 110,
+        type: "date",
+        valueGetter: (value, row) =>
+          row.created_at ? new Date(row.created_at) : null,
+      },
+      {
         field: "external_id",
         headerName: "External ID",
         width: 120,

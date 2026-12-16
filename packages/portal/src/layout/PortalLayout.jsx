@@ -12,6 +12,9 @@
 //   config.orgName   (user) => company name shown under the portal name
 //   config.nav       [{ label, path, icon, adminOnly? }]
 //   config.help      { title, body, email?, phone? }  (see HelpDialog)
+//
+//   colorMode        optional { mode: "light" | "dark", toggle: () => void }.
+//                    Shows a light/dark switch in the top bar, like the ops app.
 import { useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import {
@@ -30,10 +33,13 @@ import {
   Menu,
   MenuItem,
   Toolbar,
+  Tooltip,
   Typography,
   alpha,
 } from "@mui/material";
 import HelpOutlineIcon from "@mui/icons-material/HelpOutline";
+import DarkModeOutlinedIcon from "@mui/icons-material/DarkModeOutlined";
+import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import MenuIcon from "@mui/icons-material/Menu";
 import { useAuth } from "../auth/useAuth.js";
@@ -117,7 +123,20 @@ function TopNavLink({ item, active }) {
   );
 }
 
-export default function PortalLayout({ config }) {
+/** The moon / sun button. Shows what you'll switch to. */
+function ColorModeButton({ colorMode }) {
+  const dark = colorMode.mode === "dark";
+  const label = dark ? "Switch to light mode" : "Switch to dark mode";
+  return (
+    <Tooltip title={label}>
+      <IconButton onClick={colorMode.toggle} aria-label={label} sx={{ color: "text.secondary" }}>
+        {dark ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
+      </IconButton>
+    </Tooltip>
+  );
+}
+
+export default function PortalLayout({ config, colorMode }) {
   const { user, signOut } = useAuth();
   const { pathname } = useLocation();
   const [menuAnchor, setMenuAnchor] = useState(null);
@@ -204,6 +223,8 @@ export default function PortalLayout({ config }) {
           </Box>
 
           <Box sx={{ flex: 1 }} />
+
+          {colorMode && <ColorModeButton colorMode={colorMode} />}
 
           <Button
             variant="outlined"

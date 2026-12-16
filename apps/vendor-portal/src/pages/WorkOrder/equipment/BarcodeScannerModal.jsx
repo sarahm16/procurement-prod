@@ -124,7 +124,8 @@ export default function BarcodeScannerModal({ open, onClose, onScan, title = "Sc
                 color="inherit"
                 startIcon={<KeyboardOutlinedIcon />}
                 onClick={() => setTyping(true)}
-                sx={{ position: "absolute", bottom: 32, bgcolor: "rgba(255,255,255,0.95)", color: "text.primary" }}
+                // Always white on the camera view, so dark text in both modes.
+                sx={{ position: "absolute", bottom: 32, bgcolor: "rgba(255,255,255,0.95)", color: "#1f2937", "&:hover": { bgcolor: "#fff" } }}
               >
                 Type it instead
               </Button>
