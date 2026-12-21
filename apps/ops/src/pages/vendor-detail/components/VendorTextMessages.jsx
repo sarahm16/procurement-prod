@@ -311,7 +311,7 @@ export default function VendorTextMessages({ vendorId, company }) {
         No usable phone number on file for this vendor
         {data?.unusable?.length
           ? ` (${data.unusable.map((u) => `"${u.value}"`).join(", ")} isn't a full 10-digit number).`
-          : ". Add one to the vendor or a contact to see their texts."}
+          : ". Add a mobile or office number to one of the vendor's contacts to see their texts."}
       </EmptyState>
     );
   } else if (messages.length === 0) {

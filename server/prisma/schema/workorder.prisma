@@ -133,6 +133,8 @@ model WorkOrderCommunications {
   client_user_id Int?
   vendor_id      Int?
   created_at     DateTime     @default(now())
+  source         String?      @db.VarChar(20)
+  
   Employee       Employees?   @relation(fields: [employee_id], references: [id])
   VendorUser     VendorUsers? @relation(fields: [vendor_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   ClientUser     ClientUsers? @relation(fields: [client_user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)

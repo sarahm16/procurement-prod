@@ -2,8 +2,9 @@
 //
 //   GET /vendors/:id/messages
 //     Every text with the vendor, across all of our Text Request numbers.
-//     The vendor's numbers come from our record — main and secondary phone,
-//     plus every contact's phone — so nobody has to pick one.
+//     The vendor's numbers come from their Contacts (VendorContacts): each
+//     contact's mobile and office number, Primary contact first. The old
+//     contact_* columns on Vendors aren't used any more.
 //
 //     → { company,
 //         numbers: [{ phone, display, label }],   the ones searched
@@ -22,19 +23,28 @@ import {
 } from "../services/textRequest.js";
 
 // Each number costs one lookup per Text Request dashboard; keep it sane.
-const MAX_NUMBERS = 6;
+const MAX_NUMBERS = 8;
+const PRIMARY_CONTACT_ROLE_ID = 1;
 
 /** "(555) 123-4567" from "15551234567". */
 const display = (n) =>
   `(${n.slice(1, 4)}) ${n.slice(4, 7)}-${n.slice(7)}`;
 
-/** The vendor's distinct, usable numbers, each with who it belongs to. */
+/**
+ * The vendor's distinct, usable numbers, each with who it belongs to.
+ * Mobile comes before office for each contact (texts go to mobiles), and the
+ * Primary contact comes first.
+ */
 function vendorNumbers(v) {
-  const candidates = [
-    { value: v.contact_phone, label: v.contact_name || "Main" },
-    { value: v.contact_phone2, label: "Secondary" },
-    ...(v.Contacts ?? []).map((c) => ({ value: c.phone, label: c.name })),
-  ].filter((c) => c.value && String(c.value).trim());
+  const contacts = [...(v.Contacts ?? [])].sort(
+    (a, b) => (b.contact_role_id === PRIMARY_CONTACT_ROLE_ID) - (a.contact_role_id === PRIMARY_CONTACT_ROLE_ID) || a.id - b.id,
+  );
+  const candidates = contacts
+    .flatMap((c) => [
+      { value: c.mobile, label: `${c.name} · Mobile` },
+      { value: c.phone, label: `${c.name} · Office` },
+    ])
+    .filter((c) => c.value && String(c.value).trim());
 
   const numbers = new Map();
   const unusable = [];
@@ -56,10 +66,7 @@ export default function textRequestRouter(prisma) {
         where: { id },
         select: {
           company: true,
-          contact_name: true,
-          contact_phone: true,
-          contact_phone2: true,
-          Contacts: { select: { name: true, phone: true } },
+          Contacts: { select: { id: true, name: true, phone: true, mobile: true, contact_role_id: true } },
         },
       });
       if (!vendor) return res.status(404).json({ error: "That vendor doesn't exist" });
