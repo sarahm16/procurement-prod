@@ -2,6 +2,7 @@
 import axios from "axios";
 import { getAccountingToken } from "../tokens/accountingToken.js";
 import { pollUntilDraft } from "../pollUntilDraft.js";
+import { primaryContactOf } from "./recipient.js";
 import prisma from "../../../db.js";
 import { logActivity } from "../../../utils/logActivity.js";
 
@@ -18,18 +19,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * @param vendor - vendor object from details context (has company + contacts)
  */
 export async function sendAch(vendor, { user_id } = {}) {
+  // Who it goes to, checked before PandaDoc is touched.
+  const primaryContact = primaryContactOf(vendor, "ACH form");
   const token = await getAccountingToken();
 
-  console.log("vendor contacts", vendor.contacts || vendor.Contacts);
 
-  // Recipient = the vendor's PRIMARY contact's email (assuming one primary)
-  const primaryContact = (vendor.contacts || vendor.Contacts || []).find(
-    (c) => c.contact_role_id === 1,
-  );
-
-  if (!primaryContact?.email) {
-    throw new Error("Vendor has no primary contact with an email");
-  }
 
   const authHeader = { Authorization: `Bearer ${token}` };
 

@@ -34,6 +34,7 @@ import {
   EMPTY_EXTRAS,
 } from "../services/vendors/vendorListExtras.js";
 import { registerCreateVendorRoute } from "./createVendorRoute.js";
+import { PandaDocSendError } from "../services/pandadoc/send/recipient.js";
 
 // Use MEMORY storage — the file stays in RAM as a Buffer, we hand it straight
 // to blob storage, nothing touches local disk (which is ephemeral on Azure anyway).
@@ -489,6 +490,9 @@ export default function vendorsRouter(prisma) {
       res.status(201).json(record);
     } catch (error) {
       console.error("Error sending ACH:", error);
+      if (error instanceof PandaDocSendError) {
+        return res.status(error.status).json({ error: error.message });
+      }
       res.status(500).json({ error: "Failed to send ACH document" });
     }
   });
@@ -510,6 +514,9 @@ export default function vendorsRouter(prisma) {
       res.status(201).json(record);
     } catch (error) {
       console.error("Error sending W9:", error);
+      if (error instanceof PandaDocSendError) {
+        return res.status(error.status).json({ error: error.message });
+      }
       res.status(500).json({ error: "Failed to send W9 document" });
     }
   });
@@ -581,6 +588,9 @@ export default function vendorsRouter(prisma) {
 
       res.status(201).json(record);
     } catch (error) {
+      if (error instanceof PandaDocSendError) {
+        return res.status(error.status).json({ error: error.message });
+      }
       if (error.needsPandaDocAuth) {
         return res.status(409).json({ needsPandaDocAuth: true });
       }

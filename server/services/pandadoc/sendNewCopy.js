@@ -2,6 +2,9 @@
 import prisma from "../../db.js";
 import { voidDocument } from "./voidDocument.js";
 import { logActivity } from "../../utils/logActivity.js";
+import { primaryContactOf } from "./send/recipient.js";
+
+const LABELS = { W9: "W-9", ACH: "ACH form", MSA: "MSA" };
 
 const VENDOR_ENTITY_TYPE_ID = 1;
 
@@ -16,6 +19,11 @@ export async function sendNewCopy({
   send,
   user_id,
 }) {
+  // 0. Make sure the new copy has someone to go to BEFORE voiding the old
+  //    one. Otherwise a vendor with no primary contact loses their unsigned
+  //    document and gets nothing in its place.
+  primaryContactOf(vendor, LABELS[oldRecord?.document_type] ?? "document");
+
   // 1. Void the old doc in PandaDoc first (before creating a replacement)
   if (oldRecord && VOIDABLE_STATUSES.includes(oldRecord.status)) {
     try {

@@ -2,6 +2,7 @@
 import axios from "axios";
 import { getValidUserToken } from "../tokens/getValidUserToken.js";
 import { pollUntilDraft } from "../pollUntilDraft.js";
+import { primaryContactOf } from "./recipient.js";
 import prisma from "../../../db.js";
 import { logActivities } from "../../../utils/logActivity.js";
 import { programPricingTable } from "../../programs/programWorkOrders.js";
@@ -29,17 +30,12 @@ export async function sendWorkOrderMsa(
   services,
   { user_id, program = null } = {},
 ) {
+  // Who it goes to, checked before PandaDoc is touched.
+  const primaryContact = primaryContactOf(vendor, "work order MSA");
   const token = await getValidUserToken(user_id);
 
   console.log("panda doc user token", token);
 
-  // Recipient = the vendor's PRIMARY contact's email
-  const primaryContact = (vendor.contacts || vendor.Contacts || []).find(
-    (c) => c.contact_role_id === 1,
-  );
-  if (!primaryContact?.email) {
-    throw new Error("Vendor has no primary contact with an email");
-  }
 
   const site = workorder?.Site;
 
