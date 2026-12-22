@@ -19,6 +19,7 @@ import ServicesPricingCard from "./ServicesPricingCard";
 import VendorOnboardingCard from "./VendorOnboardingCard";
 import LinkedWorkOrders from "./LinkedWorkOrders";
 import MobilizationFeeCard from "./MobilizationFeeCard";
+import NteRequestsCard from "./NteRequestsCard";
 
 import {
   useWorkOrderActions,
@@ -64,6 +65,7 @@ export default function WorkOrderDetailsTab() {
             onDeleteService={deleteService}
             onSaveScope={updateDetails}
           />
+          <NteRequestsCard />
           <MobilizationFeeCard />
           <LinkedWorkOrders />
         </>

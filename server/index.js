@@ -45,6 +45,7 @@ import portalWorkOrderMessagesRouter from "./routes/portal/workOrderMessages.js"
 import portalWorkOrderUnitsRouter from "./routes/portal/workOrderUnits.js";
 import portalDocumentsRouter from "./routes/portal/documents.js";
 import portalSupportRouter from "./routes/portal/support.js";
+import portalWorkOrderNteRouter from "./routes/portal/workOrderNte.js";
 
 import prisma from "./db.js";
 
@@ -97,6 +98,11 @@ app.use("/api/quickbooks", quickbooksRouter(prisma));
 app.use("/api/text-request", textRequestRouter(prisma));
 app.use("/api/dashboard", dashboardRouter(prisma));
 app.use("/api/reports", reportsRouter(prisma));
+app.use(
+  "/api/portal/work-orders/:id/nte-requests",
+  portalWorkOrderNteRouter(prisma),
+);
+
 app.use("/api/program-work-orders", programWorkOrdersRouter(prisma));
 app.use("/api/vendors/:vendorId/portal-users", vendorPortalUsersRouter(prisma));
 app.use(

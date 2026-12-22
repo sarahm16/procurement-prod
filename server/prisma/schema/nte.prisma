@@ -1,0 +1,64 @@
+/// An NTE increase request on a work order. Every amount is an INCREASE
+/// ("$50 more"), never a new total.
+///   source  vendor (asked in the vendor portal) | ops (we asked the client)
+///   status  pending (waiting on us) | with_client | approved | denied
+/// Approving adds a WorkOrderServices line ("NTE increase #id"); its id is
+/// service_line_id. Employee and vendor-user ids are plain columns (no
+/// relations) to keep SQL Server's cascade rules out of the way.
+model WorkOrderNteRequests {
+  id                          Int       @id @default(autoincrement())
+  work_order_id               Int
+  vendor_id                   Int?
+  source                      String    @db.VarChar(10)
+  status                      String    @default("pending") @db.VarChar(20)
+  /// How much more the vendor needs.
+  vendor_amount               Decimal?  @db.Decimal(12, 2)
+  /// The vendor's reason (or, for our own requests, what we told the client).
+  reason                      String    @db.NVarChar(2000)
+  requested_by_vendor_user_id Int?
+  requested_by                Int?
+  created_at                  DateTime  @default(now())
+
+  /// Sent to the client: how much more they're asked to pay, and why.
+  client_amount               Decimal?  @db.Decimal(12, 2)
+  client_reason               String?   @db.NVarChar(2000)
+  sent_to_client_at           DateTime?
+  sent_to_client_by           Int?
+  /// approved | denied (recorded by our team until the client portal does it)
+  client_response             String?   @db.VarChar(10)
+  client_responded_at         DateTime?
+  client_deny_reason          String?   @db.NVarChar(1000)
+  client_response_recorded_by Int?
+
+  /// Our decision.
+  approved_vendor_amount      Decimal?  @db.Decimal(12, 2)
+  decided_at                  DateTime?
+  decided_by                  Int?
+  deny_reason                 String?   @db.NVarChar(1000)
+  service_line_id             Int?
+
+  WorkOrder   WorkOrders                @relation(fields: [work_order_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  Attachments WorkOrderNteAttachments[]
+
+  @@index([work_order_id, status])
+}
+
+/// Photos and PDFs on an NTE request.
+///   audience  vendor (the vendor attached it) | client (we attached it for the client)
+model WorkOrderNteAttachments {
+  id                         Int      @id @default(autoincrement())
+  nte_request_id             Int
+  blob_url                   String   @db.VarChar(1000)
+  blob_path                  String   @db.VarChar(500)
+  file_name                  String   @db.VarChar(255)
+  content_type               String   @db.VarChar(150)
+  size_bytes                 Int
+  audience                   String   @db.VarChar(10)
+  uploaded_by                Int?
+  uploaded_by_vendor_user_id Int?
+  created_at                 DateTime @default(now())
+
+  NteRequest WorkOrderNteRequests @relation(fields: [nte_request_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([nte_request_id])
+}

@@ -48,6 +48,7 @@ import {
 } from "../services/workOrderRelease.js";
 import { registerAccountingRoutes } from "./workOrderAccountingRoutes.js";
 import { registerDuplicateRoutes } from "./workOrderDuplicateRoutes.js";
+import { registerNteRoutes } from "./workOrderNteRoutes.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -216,6 +217,7 @@ export default function workordersRouter(prisma) {
   registerReleaseRoutes(router, prisma); // ── Release to vendor ──
   registerDuplicateRoutes(router, prisma);
   registerAccountingRoutes(router, prisma);
+  registerNteRoutes(router, prisma);
 
   // GET /api/workorders
   router.get("/", async (req, res) => {

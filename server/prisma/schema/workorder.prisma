@@ -38,6 +38,8 @@ model WorkOrders {
   VendorUpdates        WorkOrderVendorUpdates[]
   MobilizationFees     WorkOrderMobilizationFees[]
   QuickBooksDocs  WorkOrderQuickBooksDocs[]
+     NteRequests          WorkOrderNteRequests[]
+
 }
 
 model WorkOrderStatuses {

@@ -5,6 +5,7 @@ import DirectionsOutlinedIcon from "@mui/icons-material/DirectionsOutlined";
 import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
 import { fmtDate, fullAddress, isOverdue, statusColor } from "../WorkOrders/workOrderHelpers";
 import { money } from "./workOrderView";
+import NteRequestsSection from "./NteRequestsSection";
 
 export const Section = ({ title, action, children }) => (
   <Paper variant="outlined" sx={{ p: { xs: 2, md: 2.5 } }}>
@@ -28,6 +29,8 @@ const Fact = ({ label, children }) => (
 );
 
 function Pay({ wo }) {
+  // Approved NTE increases come through as their own lines.
+  const increases = (wo.services ?? []).filter((s) => s.increase);
   if (wo.rates) {
     return (
       <Section title="Your rates">
@@ -41,6 +44,14 @@ function Pay({ wo }) {
                 <TableCell sx={{ pl: 0 }}>{r.label}</TableCell>
                 <TableCell align="right" sx={{ pr: 0, fontWeight: 600, color: r.rate == null ? "text.secondary" : undefined }}>
                   {r.rate == null ? "Not set yet" : `${money(r.rate)} / ${r.unit}`}
+                </TableCell>
+              </TableRow>
+            ))}
+            {increases.map((s) => (
+              <TableRow key={`inc-${s.id}`} sx={{ "&:last-child td": { border: 0 } }}>
+                <TableCell sx={{ pl: 0 }}>{s.name}</TableCell>
+                <TableCell align="right" sx={{ pr: 0, fontWeight: 600 }}>
+                  + {money(s.price)}
                 </TableCell>
               </TableRow>
             ))}
@@ -165,6 +176,7 @@ export default function DetailsTab({ wo, goTo }) {
       )}
 
       <Pay wo={wo} />
+      <NteRequestsSection wo={wo} />
     </Stack>
   );
 }

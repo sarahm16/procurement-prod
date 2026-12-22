@@ -46,6 +46,7 @@ export const PORTAL_WORK_ORDER_SELECT = {
     select: {
       id: true,
       vendor_price: true,
+      description: true,
       Service: { select: { name: true } },
     },
   },
@@ -74,11 +75,16 @@ const trim = (s) => (typeof s === "string" ? s.trim() || null : s ?? null);
 
 export function serializePortalWorkOrder(wo) {
   const site = wo.Site ?? {};
-  const services = (wo.Services ?? []).map((s) => ({
-    id: s.id,
-    name: s.Service?.name ?? null,
-    price: num(s.vendor_price), // what WE pay THEM
-  }));
+  const services = (wo.Services ?? []).map((s) => {
+    // An approved NTE increase is its own line ("NTE increase #12").
+    const increase = /^NTE increase\b/.test(s.description ?? "");
+    return {
+      id: s.id,
+      name: increase ? "Approved increase" : s.Service?.name ?? null,
+      price: num(s.vendor_price), // what WE pay THEM
+      increase,
+    };
+  });
   const priced = services.filter((s) => s.price != null);
 
   return {
@@ -108,7 +114,7 @@ export function serializePortalWorkOrder(wo) {
     // "HVAC PM" for a program work order, otherwise the services' names.
     service:
       wo.Program?.Program?.name ??
-      (services.map((s) => s.name).filter(Boolean).join(", ") || null),
+      ([...new Set(services.filter((s) => !s.increase).map((s) => s.name).filter(Boolean))].join(", ") || null),
     program: wo.Program
       ? {
           name: wo.Program.Program?.name ?? null,
