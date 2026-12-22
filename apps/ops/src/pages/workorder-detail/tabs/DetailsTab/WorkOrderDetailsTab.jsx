@@ -47,7 +47,7 @@ export default function WorkOrderDetailsTab() {
             entity_type_id={WORK_ORDER_ENTITY_TYPE_ID}
             entity_id={Number(id)}
           />
-          <GeneralInfoCard details={details} onSave={updateDetails} />
+          <GeneralInfoCard details={details} onSave={updateDetails} id={id} />
           <WorkOrderSiteCard site={site} />
         </>
       }

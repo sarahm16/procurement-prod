@@ -10,6 +10,7 @@ import { useSoftwares } from "../../../../*/hooks/useSoftwares";
 
 // Local Components
 import { InfoCard, FieldRow } from "../../../../components/InfoGrid";
+import PrepaymentStatus from "../../../../components/WorkOrders/PrepaymentStatus";
 
 // Local Constants
 import { workOrderTypes } from "../../../../*/constants/workorderTypes";
@@ -18,7 +19,7 @@ import { workOrderPriorityConfig } from "../../../../*/constants/workOrderPriori
 // Utils
 import { fmtDate, toInputDate } from "../../../../utils/date";
 
-export default function GeneralInfoCard({ details, onSave }) {
+export default function GeneralInfoCard({ details, onSave, id }) {
   const { data: softwares = [] } = useSoftwares();
 
   console.log("details", details);
@@ -47,6 +48,13 @@ export default function GeneralInfoCard({ details, onSave }) {
           <Typography sx={{ fontSize: "0.85rem", fontWeight: 600 }}>
             {value ?? "—"}
           </Typography>
+        )}
+      />
+
+      <FieldRow
+        label="Prepayment Status"
+        render={(value) => (
+          <PrepaymentStatus workOrderId={Number(id)} hideNone />
         )}
       />
 

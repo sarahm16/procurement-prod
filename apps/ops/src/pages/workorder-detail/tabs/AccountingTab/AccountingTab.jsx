@@ -39,6 +39,7 @@ import DetailTabLayout from "../../../../components/DetailTabLayout";
 import SectionCard, { subLabelSx } from "../../../../components/SectionCard";
 import { useWorkOrderStatuses } from "../../../../*/hooks/useWorkOrderStatuses";
 import QuickBooksLink from "../../../../components/QuickBooks/QuickBooksLink";
+import PrepaymentStatus from "../../../../components/WorkOrders/PrepaymentStatus";
 import {
   useLinkedWorkOrders,
   useWorkOrderActions,
@@ -101,7 +102,7 @@ const LaterButton = ({ children, variant = "outlined", startIcon }) => (
 /* ── Side ─────────────────────────────────────────────────────────────── */
 
 /** Where it is in the finance workflow, as a vertical step list. */
-function FinanceStatusCard({ phase, status, statuses, parent }) {
+function FinanceStatusCard({ phase, status, statuses, parent, workOrderId }) {
   const theme = useTheme();
   const steps = statuses.filter((s) => s.phase === "finance");
   const currentIndex = steps.findIndex((s) => s.name === status);
@@ -112,6 +113,21 @@ function FinanceStatusCard({ phase, status, statuses, parent }) {
       icon={<AccountBalanceOutlinedIcon />}
       collapsible={false}
     >
+      {/* Prepaid / deposit pending: set here or in the page header. */}
+      <Box
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 1,
+          pb: 1.25,
+          mb: 1.25,
+          borderBottom: `1px solid ${theme.palette.divider}`,
+        }}
+      >
+        <Typography sx={subLabelSx}>Prepayment</Typography>
+        <PrepaymentStatus workOrderId={workOrderId} />
+      </Box>
       {phase !== "finance" ? (
         <Typography sx={{ fontSize: "0.85rem", color: "text.secondary" }}>
           {parent
@@ -383,6 +399,7 @@ export default function AccountingTab() {
             status={parent ? parent.status : details.status}
             statuses={statuses}
             parent={parent}
+            workOrderId={linked.workOrderId}
           />
           <BillingSummaryCard totals={totals} isChild={linked.isChild} />
           <PortalCard

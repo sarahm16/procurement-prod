@@ -16,6 +16,8 @@ model WorkOrders {
   software_id          Int?
   priority             String?                   @db.VarChar(50)
   phase                String?                   @default("ops") @db.VarChar(10)
+      /// none | deposit_pending | prepaid
+  prepayment_status    String    @default("none") @db.VarChar(20)
 
   /// When ops released this work order to the vendor portal. Null = the
   /// vendor can't see it yet. Cleared if the vendor is replaced.

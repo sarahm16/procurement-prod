@@ -49,6 +49,7 @@ import {
 import { registerAccountingRoutes } from "./workOrderAccountingRoutes.js";
 import { registerDuplicateRoutes } from "./workOrderDuplicateRoutes.js";
 import { registerNteRoutes } from "./workOrderNteRoutes.js";
+import { registerPrepaymentRoutes } from "./workOrderPrepaymentRoutes.js";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -216,6 +217,8 @@ export default function workordersRouter(prisma) {
   registerMobilizationFeeRoutes(router, prisma);
   registerReleaseRoutes(router, prisma); // ── Release to vendor ──
   registerDuplicateRoutes(router, prisma);
+  registerPrepaymentRoutes(router, prisma);
+
   registerAccountingRoutes(router, prisma);
   registerNteRoutes(router, prisma);
 
