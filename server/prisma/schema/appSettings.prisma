@@ -1,0 +1,8 @@
+/// App-wide settings set from Admin, one row per key.
+///   default_vp_employee_id   the VP used when a client's service line has none
+model AppSettings {
+  key        String   @id @db.VarChar(50)
+  value      String?  @db.NVarChar(1000)
+  updated_at DateTime @default(now())
+  updated_by Int?
+}

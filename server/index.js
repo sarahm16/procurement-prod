@@ -46,6 +46,7 @@ import portalWorkOrderUnitsRouter from "./routes/portal/workOrderUnits.js";
 import portalDocumentsRouter from "./routes/portal/documents.js";
 import portalSupportRouter from "./routes/portal/support.js";
 import portalWorkOrderNteRouter from "./routes/portal/workOrderNte.js";
+import clientVpRoutes from "./routes/clientVpRoutes.js";
 
 import prisma from "./db.js";
 
@@ -117,6 +118,7 @@ app.use(
 app.use("/api/portal/work-orders", portalWorkOrdersRouter(prisma));
 app.use("/api/portal/documents", portalDocumentsRouter(prisma));
 app.use("/api/portal/support", portalSupportRouter(prisma));
+app.use("/api/client-vps", clientVpRoutes(prisma));
 
 // Catch-all LAST — hands everything else to React Router
 // app.get("/*splat", (req, res) => {

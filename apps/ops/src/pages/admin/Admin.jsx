@@ -18,6 +18,7 @@ import PeopleOutlineIcon from "@mui/icons-material/PeopleOutline";
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import ConstructionOutlineIcon from "@mui/icons-material/ConstructionOutlined";
 import DescriptionOutlineIcon from "@mui/icons-material/DescriptionOutlined";
+import SupervisorAccountOutlinedIcon from "@mui/icons-material/SupervisorAccountOutlined";
 
 // Components
 import GeneralPageLayout from "../../components/GeneralPageLayout";
@@ -30,6 +31,7 @@ import ContactRolesAdmin from "./tables/ContactRolesTable";
 import InternalRolesAdmin from "./tables/InternalRolesAdmin";
 import ServiceLinesManager from "./tables/ServiceLinesManager";
 import ClientScopesAdmin from "./tables/ClientScopesAdmin";
+import ClientVpsAdmin from "./tables/ClientVpsAdmin";
 // import { Button } from "@mui/material";
 // import fetchAndUpdateEmployees from "../../*/api/fetchCurrentEmployees";
 // import ServicesAdmin from "./tables/ServicesAdmin";  ← add yours here as you build them
@@ -52,6 +54,12 @@ const NAV_SECTIONS = [
     id: "scopes",
     label: "Client SOWs",
     icon: <DescriptionOutlineIcon fontSize="small" />,
+    disabled: false,
+  },
+  {
+    id: "clientVps",
+    label: "Client VPs",
+    icon: <SupervisorAccountOutlinedIcon fontSize="small" />,
     disabled: false,
   },
   {
@@ -183,6 +191,7 @@ const SECTION_CONTENT = {
   constants: <ConstantsSection />,
   services: <ServiceLinesManager />,
   scopes: <ClientScopesAdmin />,
+  clientVps: <ClientVpsAdmin />,
   // permissions: <PermissionsSection />,
   users: <UsersSection />,
   internalRoles: <InternalRolesSection />,

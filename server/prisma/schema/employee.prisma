@@ -28,6 +28,8 @@ model Employees {
   ClientUsersInvited        ClientUsers[]             @relation("ClientUserInvitedBy")
   VendorDocumentsUploaded VendorDocuments[]           @relation("VendorDocumentUploadedBy")
   VendorDocumentsDeleted  VendorDocuments[]           @relation("VendorDocumentDeletedBy")
+    VPServiceLines          ClientServiceLines[]        @relation("ClientServiceLineVP")
+
 
   ProgramsCreated         WorkOrderPrograms[] @relation("ProgramCreatedBy")
   ProgramRoundsCreated    ProgramRounds[]     @relation("ProgramRoundCreatedBy")

@@ -75,6 +75,9 @@ model ClientServiceLines {
   created_at      DateTime     @default(now())
   Client          Clients      @relation(fields: [client_id], references: [id], onUpdate: NoAction, map: "FK__ClientSer__clien__47A6A41B")
   ServiceLine     ServiceLines @relation(fields: [service_line_id], references: [id], onUpdate: NoAction, map: "FK__ClientSer__servi__489AC854")
+    vp_employee_id  Int?
+  VP              Employees?   @relation("ClientServiceLineVP", fields: [vp_employee_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
 
   @@id([client_id, service_line_id], map: "PK_ClientServiceLines")
 }
