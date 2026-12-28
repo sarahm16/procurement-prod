@@ -7,7 +7,8 @@
 //     entityId: vendor.id,      //   clients 3, work orders 4, contracts 5)
 //     userId,                   // who did it: an employee id…
 //     vendorUserId,             //   …or, for something a vendor did in the
-//                               //   portal, their portal login id (one is required)
+//                               //   vendor portal, their portal login id…
+//     clientUserId,             //   …or, in the client portal, theirs (one is required)
 //     action: "Sent MSA",       // one plain sentence, written for a person
 //   });
 //
@@ -28,21 +29,24 @@ const clip = (s, max = ACTION_MAX) => {
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 };
 
-function entryData({ entityTypeId, entityId, userId, vendorUserId, action, event }) {
+function entryData({ entityTypeId, entityId, userId, vendorUserId, clientUserId, action, event }) {
   const by = Number(userId);
   const vendorBy = Number(vendorUserId);
+  const clientBy = Number(clientUserId);
   const isId = (n) => Number.isInteger(n) && n > 0;
-  if (!isId(by) && !isId(vendorBy)) {
+  if (!isId(by) && !isId(vendorBy) && !isId(clientBy)) {
     // Someone has to have done it. Routes should check user_id up front.
-    throw new Error(`logActivity: userId or vendorUserId is required (logging "${action}")`);
+    throw new Error(`logActivity: userId, vendorUserId or clientUserId is required (logging "${action}")`);
   }
   const text = clip(action);
   if (!text) throw new Error("logActivity: action is required");
   return {
     entity_type_id: Number(entityTypeId),
     entity_id: Number(entityId),
+    // Exactly one of the three, employee first.
     changed_by: isId(by) ? by : null,
-    vendor_user_id: isId(by) ? null : vendorBy,
+    vendor_user_id: !isId(by) && isId(vendorBy) ? vendorBy : null,
+    client_user_id: !isId(by) && !isId(vendorBy) ? clientBy : null,
     action: text,
     event: event ?? null,
   };
@@ -68,6 +72,7 @@ export function loadActivity(prisma, entityTypeId, entityId) {
     include: {
       Employee: { select: { id: true, name: true } },
       VendorUser: { select: { id: true, name: true, Vendor: { select: { company: true } } } },
+      ClientUser: { select: { id: true, name: true, Client: { select: { client: true } } } },
     },
   });
 }

@@ -4,10 +4,13 @@
 //   GET  /   → [message]   the client's conversation with NFC on the work order
 //   POST /   { content } → message
 //
-// The work order has to be at one of the sites this login may see
-// (clientSiteWhere); otherwise 404.
+// This is the work order's "client" channel: the same messages ops sees under
+// Messages → Client. The vendor's conversation is never included. Anyone at
+// the client who can see the work order can read and post; our team is
+// emailed when they do (services/messageNotifications.js), and every client
+// login for the site is emailed when we reply.
 import { Router } from "express";
-import requireClient, { clientSiteWhere } from "../../middleware/requireClient.js";
+import requireClient from "../../middleware/requireClient.js";
 import {
   MESSAGE_INCLUDE,
   checkContent,
@@ -16,18 +19,17 @@ import {
   serializeMessage,
 } from "../../services/workOrderMessages.js";
 import { notifyAboutMessage } from "../../services/messageNotifications.js";
+import { clientWorkOrderWhere } from "../../services/clientPortal/clientWorkOrderView.js";
 
-export default function clientWorkOrderMessagesRouter(prisma) {
+export default function clientPortalWorkOrderMessagesRouter(prisma) {
   const router = Router({ mergeParams: true });
   router.use(requireClient(prisma));
 
+  /** The work order, if this login may see it. */
   const findWorkOrder = (req) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return null;
-    return prisma.workOrders.findFirst({
-      where: { id, Site: clientSiteWhere(req) },
-      select: { id: true },
-    });
+    return prisma.workOrders.findFirst({ where: { ...clientWorkOrderWhere(req), id }, select: { id: true } });
   };
   const viewer = (req) => ({ kind: "client", userId: req.clientUser.id });
 
@@ -59,10 +61,7 @@ export default function clientWorkOrderMessagesRouter(prisma) {
         content,
         author: { clientUserId: req.clientUser.id },
       });
-      // Email the other side; a mail problem never fails the post.
-      notifyAboutMessage(prisma, m).catch((e) =>
-        console.error("Message email failed:", e),
-      );
+      notifyAboutMessage(prisma, m).catch((e) => console.error("Message email failed:", e));
       return res.status(201).json(serializeMessage(m, viewer(req)));
     } catch (e) {
       console.error("Client portal send message failed:", e);

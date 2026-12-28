@@ -15,6 +15,7 @@ import SlideOutPanel from "../../components/ListPageLayout/SlideOutPanel";
 import CreateWorkorderForm from "./CreateWorkorderForm";
 import WorkOrderFilters, { NO_PM } from "./WorkOrderFilters";
 import ClientSegmentChip from "../../components/ClientSegmentChip/ClientSegmentChip";
+import { prepaymentColumn } from "../../components/WorkOrders/PrepaymentStatus";
 
 import AddIcon from "@mui/icons-material/Add";
 import RefreshIcon from "@mui/icons-material/Refresh";
@@ -498,6 +499,7 @@ function Workorders() {
           );
         },
       },
+      prepaymentColumn,
       {
         field: "vendor",
         headerName: "Vendor",

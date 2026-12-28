@@ -26,6 +26,9 @@ model ClientUsers {
   LoginCodes ClientLoginCodes[]
   Sessions   ClientSessions[]
   Messages   WorkOrderCommunications[]
+    ActivityLog         ActivityLog[]
+  SubmittedWorkOrders WorkOrders[]
+  UploadedFiles       WorkOrderAttachments[]
 
   @@index([client_id])
 }

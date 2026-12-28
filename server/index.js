@@ -47,6 +47,8 @@ import portalDocumentsRouter from "./routes/portal/documents.js";
 import portalSupportRouter from "./routes/portal/support.js";
 import portalWorkOrderNteRouter from "./routes/portal/workOrderNte.js";
 import clientVpRoutes from "./routes/clientVpRoutes.js";
+import clientPortalWorkOrdersRouter from "./routes/clientPortal/workOrders.js";
+import clientPortalWorkOrderMessagesRouter from "./routes/clientPortal/workOrderMessages.js";
 
 import prisma from "./db.js";
 
@@ -95,6 +97,12 @@ app.use("/api/sourcing", sourcingRouter(prisma));
 app.use("/api/handoff-rules", handoffRulesRouter(prisma));
 app.use("/api/portal/auth", portalAuthRouter(prisma));
 app.use("/api/client-portal/auth", clientPortalAuthRouter(prisma));
+app.use(
+  "/api/client-portal/work-orders/:id/messages",
+  clientPortalWorkOrderMessagesRouter(prisma),
+);
+app.use("/api/client-portal/work-orders", clientPortalWorkOrdersRouter(prisma));
+
 app.use("/api/quickbooks", quickbooksRouter(prisma));
 app.use("/api/text-request", textRequestRouter(prisma));
 app.use("/api/dashboard", dashboardRouter(prisma));
