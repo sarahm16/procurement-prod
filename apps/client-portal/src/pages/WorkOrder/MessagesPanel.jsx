@@ -1,21 +1,22 @@
-// src/pages/WorkOrder/MessagesPanel.jsx — the conversation with NFC about
-// one work order. Our team is emailed when you post; you're emailed when
-// they reply. Checks for new messages every 30 seconds while the page is open.
-import { useCallback, useEffect, useRef, useState } from "react";
+// src/pages/WorkOrder/MessagesPanel.jsx — "Notes & Communication": the
+// conversation with NFC about one work order, laid out like the old portal
+// (write a note at the top, newest notes first below it).
+//
+// Our team is emailed when you send one; you're emailed when they reply.
+// Checks for new notes every 30 seconds while the page is open.
+import { useCallback, useEffect, useState } from "react";
 import { Alert, Box, Button, CircularProgress, Paper, Stack, TextField, Typography } from "@mui/material";
-import SendIcon from "@mui/icons-material/Send";
 import { errorMessage } from "@sarlacc/portal";
 import api from "../../api";
 import { fmtWhen } from "../WorkOrders/workOrderFormat";
 
 const POLL_MS = 30000;
 
-export default function MessagesPanel({ workOrderId }) {
+export default function MessagesPanel({ workOrderId, refreshKey = 0 }) {
   const [messages, setMessages] = useState(null);
   const [error, setError] = useState("");
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const list = useRef(null);
   const base = `/work-orders/${workOrderId}/messages`;
 
   const load = useCallback(async () => {
@@ -24,7 +25,7 @@ export default function MessagesPanel({ workOrderId }) {
       setMessages(data);
       setError("");
     } catch (e) {
-      setError(errorMessage(e, "Couldn't load messages."));
+      setError(errorMessage(e, "Couldn't load notes."));
     }
   }, [base]);
 
@@ -32,11 +33,7 @@ export default function MessagesPanel({ workOrderId }) {
     load();
     const t = setInterval(() => document.visibilityState === "visible" && load(), POLL_MS);
     return () => clearInterval(t);
-  }, [load]);
-  // Keep the newest message in view (inside the panel, not the page).
-  useEffect(() => {
-    if (list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [messages?.length]);
+  }, [load, refreshKey]);
 
   const send = async () => {
     const content = text.trim();
@@ -54,78 +51,91 @@ export default function MessagesPanel({ workOrderId }) {
     }
   };
 
+  const newestFirst = messages ? [...messages].reverse() : null;
+
   return (
-    <Paper variant="outlined" sx={{ display: "flex", flexDirection: "column" }}>
-      <Box sx={{ px: 2, py: 1.5, borderBottom: 1, borderColor: "divider" }}>
-        <Typography sx={{ fontWeight: 700 }}>Messages with NFC</Typography>
-        <Typography variant="body2" sx={{ color: "text.secondary" }}>
-          Questions or changes? Our team is emailed when you write.
+    <Stack spacing={2}>
+      <Paper variant="outlined" sx={{ p: 2, bgcolor: "action.hover", borderStyle: "solid" }}>
+        <Typography variant="body2" sx={{ fontWeight: 700, mb: 1 }}>
+          Add a note
         </Typography>
-      </Box>
-      <Box ref={list} sx={{ p: 2, overflowY: "auto", minHeight: 160, maxHeight: { xs: 420, md: 460 } }}>
-        {!messages ? (
-          error ? (
-            <Alert severity="error">{error}</Alert>
-          ) : (
-            <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
-              <CircularProgress size={24} />
-            </Box>
-          )
-        ) : messages.length === 0 ? (
-          <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center", py: 4 }}>
-            No messages yet.
-          </Typography>
-        ) : (
-          <Stack spacing={1.5}>
-            {messages.map((m) => (
-              <Box key={m.id} sx={{ alignSelf: m.mine ? "flex-end" : "flex-start", maxWidth: "88%" }}>
-                <Typography
-                  variant="caption"
-                  sx={{ color: "text.secondary", display: "block", textAlign: m.mine ? "right" : "left", px: 0.5 }}
-                >
-                  {m.mine ? "You" : m.author?.kind === "nfc" ? `${m.author.name} · NFC` : m.author?.name} · {fmtWhen(m.created_at)}
-                </Typography>
-                <Box
-                  sx={{
-                    px: 1.75,
-                    py: 1.1,
-                    borderRadius: 2,
-                    whiteSpace: "pre-wrap",
-                    overflowWrap: "anywhere",
-                    bgcolor: m.mine ? "primary.main" : "action.hover",
-                    color: m.mine ? "primary.contrastText" : "text.primary",
-                  }}
-                >
-                  {m.content}
-                </Box>
-              </Box>
-            ))}
-          </Stack>
-        )}
-      </Box>
-      <Box sx={{ p: 1.5, borderTop: 1, borderColor: "divider", display: "flex", gap: 1, alignItems: "flex-end" }}>
         <TextField
           fullWidth
           multiline
-          maxRows={5}
-          size="small"
-          placeholder="Write a message…"
+          minRows={3}
+          maxRows={8}
+          placeholder="Ask a question or share an update…"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) send();
           }}
-          slotProps={{ htmlInput: { maxLength: 2000, "aria-label": "Message" } }}
+          sx={{ bgcolor: "background.paper" }}
+          slotProps={{ htmlInput: { maxLength: 2000, "aria-label": "Note" } }}
         />
-        <Button variant="contained" onClick={send} disabled={sending || !text.trim()} sx={{ minWidth: 0, px: 2, height: 40 }} aria-label="Send">
-          {sending ? <CircularProgress size={18} color="inherit" /> : <SendIcon fontSize="small" />}
-        </Button>
-      </Box>
-      {error && messages && (
-        <Alert severity="error" sx={{ m: 1.5, mt: 0 }} onClose={() => setError("")}>
-          {error}
-        </Alert>
+        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mt: 1, gap: 1 }}>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>
+            Our team is emailed when you send a note.
+          </Typography>
+          <Button variant="contained" onClick={send} disabled={sending || !text.trim()} sx={{ whiteSpace: "nowrap", flexShrink: 0 }} startIcon={sending ? <CircularProgress size={16} color="inherit" /> : null}>
+            Send note
+          </Button>
+        </Box>
+        {error && messages && (
+          <Alert severity="error" sx={{ mt: 1 }} onClose={() => setError("")}>
+            {error}
+          </Alert>
+        )}
+      </Paper>
+
+      {!newestFirst ? (
+        error ? (
+          <Alert severity="error">{error}</Alert>
+        ) : (
+          <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
+            <CircularProgress size={24} />
+          </Box>
+        )
+      ) : newestFirst.length === 0 ? (
+        <Alert severity="info">No notes yet. Use the form above to start the conversation with our team.</Alert>
+      ) : (
+        <Stack spacing={1.25} sx={{ maxHeight: 620, overflowY: "auto", pr: 0.5 }}>
+          {newestFirst.map((m) => {
+            const ours = m.author?.kind === "nfc";
+            return (
+              <Box
+                key={m.id}
+                sx={{
+                  p: 1.5,
+                  borderRadius: 1.5,
+                  border: 1,
+                  borderColor: "divider",
+                  borderLeft: 4,
+                  borderLeftColor: ours ? "primary.main" : m.mine ? "secondary.main" : "divider",
+                  bgcolor: "background.paper",
+                }}
+              >
+                <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, flexWrap: "wrap", mb: 0.5 }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                    {m.mine ? "You" : m.author?.name ?? "Someone"}
+                  </Typography>
+                  {ours && (
+                    <Typography variant="caption" sx={{ color: "primary.main", fontWeight: 700 }}>
+                      NFC
+                    </Typography>
+                  )}
+                  <Typography variant="caption" sx={{ color: "text.secondary", ml: "auto" }}>
+                    {fmtWhen(m.created_at)}
+                  </Typography>
+                </Box>
+                <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                  {m.content}
+                </Typography>
+              </Box>
+            );
+          })}
+        </Stack>
       )}
-    </Paper>
+    </Stack>
   );
 }

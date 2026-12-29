@@ -1,191 +1,545 @@
-// src/pages/WorkOrder/WorkOrderPage.jsx — one work order, as the client sees
-// it: where it stands, the site, what was asked for, their price, the
-// vendor's before/after photos, files they attached, and messages with NFC.
+// src/pages/WorkOrder/WorkOrderPage.jsx — one work order, laid out like the
+// old client portal so nothing has moved for clients:
+//
+//   [company name]  [site chip] [NFC-number chip]
+//   Work Order Details  │ Pricing & Scope    │ Notes & Communication
+//   Site Information    │ Completion Photos  │
+//   Initial Photos      │                    │
+//
+// Two columns on a tablet, one on a phone (details, pricing, notes first).
+// What changed from the old one: the NTE breaks down into its lines, Pending
+// until it's priced; completion photos come as Before and After with a
+// full-size viewer; Reopen asks why and posts it to the notes; broken images
+// show a placeholder instead of alt text.
 //
 //   /work-orders/:id
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import {
   Alert,
   Box,
   Button,
   Chip,
+  CircularProgress,
+  Collapse,
   Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   IconButton,
   Link,
   Paper,
   Skeleton,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableRow,
+  TextField,
   Typography,
+  useMediaQuery,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import AttachFileIcon from "@mui/icons-material/AttachFile";
-import CloseIcon from "@mui/icons-material/Close";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
-import PhotoLibraryOutlinedIcon from "@mui/icons-material/PhotoLibraryOutlined";
-import PlaceOutlinedIcon from "@mui/icons-material/PlaceOutlined";
-import { errorMessage } from "@sarlacc/portal";
+import CloseIcon from "@mui/icons-material/Close";
+import CloudUploadIcon from "@mui/icons-material/CloudUpload";
+import DescriptionIcon from "@mui/icons-material/Description";
+import EventOutlinedIcon from "@mui/icons-material/EventOutlined";
+import ExpandLessIcon from "@mui/icons-material/ExpandLess";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import HandymanOutlinedIcon from "@mui/icons-material/HandymanOutlined";
+import ImageIcon from "@mui/icons-material/Image";
+import BrokenImageOutlinedIcon from "@mui/icons-material/BrokenImageOutlined";
+import AttachMoneyIcon from "@mui/icons-material/AttachMoney";
+import LocationOnIcon from "@mui/icons-material/LocationOn";
+import NoteAltIcon from "@mui/icons-material/NoteAlt";
+import ScheduleIcon from "@mui/icons-material/Schedule";
+import TagIcon from "@mui/icons-material/Tag";
+import { errorMessage, useAuth } from "@sarlacc/portal";
 import api from "../../api";
 import { StatusChip } from "../WorkOrders/WorkOrdersPage";
-import { PRIORITY_COLOR, fmtDate, fmtDay, fullAddress, money } from "../WorkOrders/workOrderFormat";
+import { PRIORITY_COLOR, cityState, fmtDate, fmtDay, fullAddress, money } from "../WorkOrders/workOrderFormat";
 import MessagesPanel from "./MessagesPanel";
 
-const Section = ({ title, action, children, sx }) => (
-  <Paper variant="outlined" sx={{ p: { xs: 2, md: 2.5 }, ...sx }}>
-    {title && (
-      <Box sx={{ display: "flex", alignItems: "center", mb: 1.25 }}>
-        <Typography sx={{ fontWeight: 700, flex: 1 }}>{title}</Typography>
-        {action}
-      </Box>
-    )}
-    {children}
-  </Paper>
-);
+const MAX_FILES = 10;
+const isImage = (a) => /^image\//.test(a.content_type ?? "") || /\.(jpe?g|png|gif|webp|heic)$/i.test(a.file_name ?? "");
 
-const Fact = ({ label, children }) => (
-  <Box sx={{ minWidth: 0 }}>
-    <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }}>
+/* ── Building blocks ─────────────────────────────────────────────────── */
+
+/** A collapsible card like the old portal's: colored icon, title, chevron. */
+function Card({ icon: Icon, color, title, subtitle, children, defaultOpen = true }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <Paper variant="outlined" sx={{ borderRadius: 2, overflow: "hidden" }}>
+      <Box
+        component="button"
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        sx={{
+          all: "unset",
+          boxSizing: "border-box",
+          width: "100%",
+          display: "flex",
+          alignItems: "center",
+          gap: 1.5,
+          px: 2.5,
+          py: 2,
+          cursor: "pointer",
+          borderBottom: open ? 1 : 0,
+          borderColor: "divider",
+          "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2 },
+        }}
+      >
+        <Icon sx={{ color, fontSize: 24 }} />
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography sx={{ fontWeight: 700, fontSize: "1.1rem", lineHeight: 1.3 }}>{title}</Typography>
+          {subtitle && (
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>
+              {subtitle}
+            </Typography>
+          )}
+        </Box>
+        {open ? <ExpandLessIcon sx={{ color: "text.secondary" }} /> : <ExpandMoreIcon sx={{ color: "text.secondary" }} />}
+      </Box>
+      <Collapse in={open}>
+        <Box sx={{ p: 2.5 }}>{children}</Box>
+      </Collapse>
+    </Paper>
+  );
+}
+
+/** "Label ······ value" rows, as in the old Work Order Details / Site Information. */
+const Row = ({ icon: Icon, label, children }) => (
+  <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1, py: 0.9 }}>
+    {Icon && <Icon sx={{ fontSize: 18, color: "text.secondary", mt: "1px" }} />}
+    <Typography variant="body2" sx={{ fontWeight: 700, flexShrink: 0 }}>
       {label}
     </Typography>
-    <Box sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>{children}</Box>
+    <Typography variant="body2" sx={{ ml: "auto", textAlign: "right", color: "text.secondary", overflowWrap: "anywhere", minWidth: 0 }}>
+      {children || "—"}
+    </Typography>
   </Box>
 );
 
-/** Before/after photos with a full-size viewer. */
-function Photos({ photos }) {
-  const all = [...photos.before.map((p) => ({ ...p, kind: "Before" })), ...photos.after.map((p) => ({ ...p, kind: "After" }))];
-  const [open, setOpen] = useState(null); // index into all
-  if (!all.length) {
-    return (
-      <Section title="Photos">
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, color: "text.secondary" }}>
-          <PhotoLibraryOutlinedIcon />
-          <Typography variant="body2">Before and after photos from the job will show here.</Typography>
+/** An image tile that shows a placeholder if the file won't load. */
+function Thumb({ src, label, onClick }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <Box
+      component="button"
+      type="button"
+      onClick={broken ? undefined : onClick}
+      aria-label={label}
+      sx={{
+        p: 0,
+        border: 1,
+        borderColor: "divider",
+        borderRadius: 1.5,
+        overflow: "hidden",
+        aspectRatio: "1",
+        bgcolor: "action.hover",
+        cursor: broken ? "default" : "zoom-in",
+        position: "relative",
+        "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
+      }}
+    >
+      {broken ? (
+        <Stack sx={{ alignItems: "center", justifyContent: "center", height: "100%", color: "text.secondary", gap: 0.5 }}>
+          <BrokenImageOutlinedIcon />
+          <Typography variant="caption">Couldn't load</Typography>
+        </Stack>
+      ) : (
+        <Box component="img" src={src} alt={label} loading="lazy" onError={() => setBroken(true)} sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+      )}
+    </Box>
+  );
+}
+
+/** Full-size viewer for a list of photos: arrows, keyboard, counter. */
+function PhotoViewer({ photos, index, onClose, onStep }) {
+  const p = index == null ? null : photos[index];
+  return (
+    <Dialog
+      open={p != null}
+      onClose={onClose}
+      maxWidth="lg"
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight") onStep(1);
+        if (e.key === "ArrowLeft") onStep(-1);
+      }}
+      slotProps={{ paper: { sx: { bgcolor: "#111", backgroundImage: "none" } } }}
+    >
+      {p && (
+        <Box sx={{ position: "relative" }}>
+          <Box component="img" src={p.url} alt={p.label} sx={{ display: "block", maxWidth: "100%", maxHeight: "85vh", mx: "auto" }} />
+          <Box sx={{ position: "absolute", top: 10, left: 14, color: "#fff", fontWeight: 600, textShadow: "0 1px 3px #000" }}>
+            {p.label} · {index + 1} of {photos.length}
+          </Box>
+          <IconButton onClick={onClose} aria-label="Close" sx={{ position: "absolute", top: 4, right: 4, color: "#fff" }}>
+            <CloseIcon />
+          </IconButton>
+          {photos.length > 1 && (
+            <>
+              <IconButton onClick={() => onStep(-1)} aria-label="Previous" sx={{ position: "absolute", left: 4, top: "50%", color: "#fff", bgcolor: "rgba(0,0,0,.35)" }}>
+                <ChevronLeftIcon />
+              </IconButton>
+              <IconButton onClick={() => onStep(1)} aria-label="Next" sx={{ position: "absolute", right: 4, top: "50%", color: "#fff", bgcolor: "rgba(0,0,0,.35)" }}>
+                <ChevronRightIcon />
+              </IconButton>
+            </>
+          )}
         </Box>
-      </Section>
-    );
-  }
-  const group = (label, list, offset) =>
-    list.length > 0 && (
-      <Box>
-        <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
-          {label} <Box component="span" sx={{ color: "text.secondary", fontWeight: 400 }}>({list.length})</Box>
+      )}
+    </Dialog>
+  );
+}
+
+function useViewer(photos) {
+  const [index, setIndex] = useState(null);
+  const step = (n) => setIndex((i) => (i + n + photos.length) % photos.length);
+  const viewer = <PhotoViewer photos={photos} index={index} onClose={() => setIndex(null)} onStep={step} />;
+  return [setIndex, viewer];
+}
+
+/* ── The cards ───────────────────────────────────────────────────────── */
+
+function DetailsCard({ wo, onReopen }) {
+  const pColor = PRIORITY_COLOR[wo.priority] ?? "primary";
+  return (
+    <Card icon={DescriptionIcon} color="primary.main" title="Work Order Details">
+      <Typography variant="caption" sx={{ fontWeight: 700, color: "text.secondary", display: "block", mb: 0.75 }}>
+        Status
+      </Typography>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+        <StatusChip status={wo.status} size="medium" />
+        {wo.can_reopen && (
+          <Button size="small" variant="outlined" color="warning" onClick={onReopen}>
+            Reopen Work Order
+          </Button>
+        )}
+      </Box>
+      {wo.reopen_note && wo.status?.label === "Completed" && (
+        <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 1 }}>
+          {wo.reopen_note}
         </Typography>
-        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(104px, 1fr))", gap: 1 }}>
-          {list.map((p, i) => (
-            <Box
-              key={p.id}
-              component="button"
-              type="button"
-              onClick={() => setOpen(offset + i)}
-              aria-label={`${label} photo ${i + 1}`}
-              sx={{
-                p: 0,
-                border: 0,
-                cursor: "pointer",
-                aspectRatio: "1",
-                borderRadius: 1.5,
-                overflow: "hidden",
-                bgcolor: "action.hover",
-                backgroundImage: `url("${p.url}")`,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-                "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
-              }}
-            />
+      )}
+
+      <Box sx={{ mt: 2.5, p: 1.75, border: 2, borderColor: wo.priority ? `${pColor}.main` : "divider", borderRadius: 1.5 }}>
+        <Typography variant="caption" sx={{ fontWeight: 700, color: wo.priority ? `${pColor}.main` : "text.secondary" }}>
+          Priority Level
+        </Typography>
+        <Typography sx={{ fontWeight: 800, fontSize: "1.25rem", color: wo.priority ? `${pColor}.main` : "text.disabled" }}>{wo.priority ?? "Not set"}</Typography>
+      </Box>
+
+      <Box sx={{ mt: 2, pt: 1, borderTop: 1, borderColor: "divider" }}>
+        <Row icon={TagIcon} label="External Work Order ID">
+          {wo.external_id}
+        </Row>
+        <Row icon={HandymanOutlinedIcon} label="Service Type">
+          {wo.service}
+        </Row>
+        <Row icon={EventOutlinedIcon} label="Target Completion">
+          {wo.due_date ? fmtDay(wo.due_date) : null}
+        </Row>
+        <Row icon={ScheduleIcon} label="Created">
+          {fmtDate(wo.created_at)}
+        </Row>
+      </Box>
+    </Card>
+  );
+}
+
+function SiteCard({ wo }) {
+  const s = wo.site ?? {};
+  const address = fullAddress(s);
+  const mapUrl = address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : null;
+  return (
+    <Card icon={LocationOnIcon} color="success.main" title="Site Information">
+      <Box sx={{ p: 1.75, border: 1, borderColor: "divider", borderRadius: 1.5, bgcolor: "action.hover" }}>
+        <Typography variant="caption" sx={{ fontWeight: 700, color: "text.secondary" }}>
+          Location
+        </Typography>
+        <Typography sx={{ fontWeight: 700 }}>
+          {s.name ?? "—"}
+          {cityState(s) ? ` (${cityState(s)})` : ""}
+        </Typography>
+      </Box>
+      <Box sx={{ mt: 1.5, pt: 0.5, borderTop: 1, borderColor: "divider" }}>
+        <Row label="Address">
+          {mapUrl ? (
+            <Link href={mapUrl} target="_blank" rel="noopener" color="inherit" underline="hover">
+              {address}
+            </Link>
+          ) : null}
+        </Row>
+        <Row label="Contact">{s.contact?.name}</Row>
+        <Row label="Email">{s.contact?.email ? <Link href={`mailto:${s.contact.email}`} color="inherit" underline="hover">{s.contact.email}</Link> : null}</Row>
+        <Row label="Phone">{s.contact?.phone ? <Link href={`tel:${s.contact.phone}`} color="inherit" underline="hover">{s.contact.phone}</Link> : null}</Row>
+        <Row label="Created By">{wo.created_by}</Row>
+      </Box>
+    </Card>
+  );
+}
+
+function PricingCard({ wo }) {
+  const { lines, total } = wo.pricing;
+  const showLines = lines.length > 1 || lines.some((l) => l.increase || l.price == null);
+  return (
+    <Card icon={AttachMoneyIcon} color="warning.main" title="Pricing & Scope">
+      <Box sx={{ p: 2.25, border: 2, borderColor: "text.primary", borderRadius: 1.5 }}>
+        <Typography variant="caption" sx={{ fontWeight: 700, color: "primary.main" }}>
+          Not To Exceed (NTE)
+        </Typography>
+        {total != null ? (
+          <Typography sx={{ fontWeight: 800, fontSize: { xs: "1.75rem", md: "2rem" }, color: "primary.main", lineHeight: 1.2 }}>{money(total)} USD</Typography>
+        ) : (
+          <>
+            <Typography sx={{ fontWeight: 800, fontSize: "1.5rem", color: "text.secondary", lineHeight: 1.3 }}>Pending</Typography>
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>
+              {wo.program ? `Billed at your ${wo.program} rates once the work is done.` : "We'll set this once we've reviewed the work."}
+            </Typography>
+          </>
+        )}
+        {showLines && lines.length > 0 && (
+          <Box sx={{ mt: 1.5, pt: 1, borderTop: 1, borderColor: "divider" }}>
+            {lines.map((l) => (
+              <Box key={l.id} sx={{ display: "flex", justifyContent: "space-between", gap: 2, py: 0.25 }}>
+                <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                  {l.name}
+                </Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, color: l.price == null ? "text.secondary" : "text.primary" }}>
+                  {l.price == null ? "Pending" : money(l.price)}
+                </Typography>
+              </Box>
+            ))}
+          </Box>
+        )}
+      </Box>
+
+      <Typography sx={{ fontWeight: 700, mt: 2.5, mb: 1 }}>Scope of Work</Typography>
+      <Box sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 1.5, bgcolor: "action.hover", maxHeight: 520, overflowY: "auto" }}>
+        <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: wo.scope_of_work ? "text.primary" : "text.secondary", lineHeight: 1.7 }}>
+          {wo.scope_of_work ?? "No scope of work yet."}
+        </Typography>
+      </Box>
+    </Card>
+  );
+}
+
+function InitialPhotosCard({ wo, onUploaded }) {
+  const input = useRef(null);
+  const [drag, setDrag] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const images = wo.attachments.filter(isImage);
+  const others = wo.attachments.filter((a) => !isImage(a));
+  const photos = images.map((a, i) => ({ url: a.url, label: `Initial photo ${i + 1}` }));
+  const [openAt, viewer] = useViewer(photos);
+
+  const upload = async (list) => {
+    const files = Array.from(list ?? []).filter((f) => /^image\//.test(f.type) || f.type === "application/pdf");
+    if (!files.length) return;
+    if (files.length > MAX_FILES) return setError(`Add up to ${MAX_FILES} at a time.`);
+    setUploading(true);
+    setError("");
+    try {
+      const body = new FormData();
+      files.forEach((f) => body.append("files", f));
+      const { data } = await api.post(`/work-orders/${wo.id}/photos`, body);
+      onUploaded(data);
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't upload. Try again."));
+    } finally {
+      setUploading(false);
+      if (input.current) input.current.value = "";
+    }
+  };
+
+  const count = wo.attachments.length;
+  return (
+    <Card
+      icon={ImageIcon}
+      color="secondary.main"
+      title="Initial Photos"
+      subtitle={count ? `${count} file${count === 1 ? "" : "s"} from your team` : "Photos from your team"}
+    >
+      <Box
+        onClick={() => !uploading && input.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDrag(true);
+        }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDrag(false);
+          upload(e.dataTransfer.files);
+        }}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && input.current?.click()}
+        sx={{
+          p: 2.5,
+          textAlign: "center",
+          border: 2,
+          borderStyle: "dashed",
+          borderColor: drag ? "primary.main" : "divider",
+          borderRadius: 2,
+          bgcolor: drag ? "action.selected" : "transparent",
+          cursor: uploading ? "progress" : "pointer",
+          transition: "background-color .15s, border-color .15s",
+          "&:hover": { borderColor: "primary.main" },
+        }}
+      >
+        {uploading ? <CircularProgress size={36} /> : <CloudUploadIcon sx={{ fontSize: 40, color: "primary.main" }} />}
+        <Typography sx={{ fontWeight: 700, mt: 0.5 }}>{uploading ? "Uploading…" : "Upload Images"}</Typography>
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>
+          Drag and drop, or click to choose photos or PDFs
+        </Typography>
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
+          They're added as soon as you pick them
+        </Typography>
+        <input ref={input} type="file" hidden multiple accept="image/*,application/pdf" onChange={(e) => upload(e.target.files)} />
+      </Box>
+      {error && (
+        <Alert severity="error" sx={{ mt: 1.5 }} onClose={() => setError("")}>
+          {error}
+        </Alert>
+      )}
+      {images.length > 0 && (
+        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 1, mt: 2 }}>
+          {photos.map((p, i) => (
+            <Thumb key={images[i].id} src={p.url} label={p.label} onClick={() => openAt(i)} />
+          ))}
+        </Box>
+      )}
+      {others.length > 0 && (
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", mt: 1.5 }}>
+          {others.map((a) => (
+            <Chip key={a.id} component="a" href={a.url} target="_blank" rel="noopener" clickable size="small" icon={<AttachFileIcon />} label={a.file_name} variant="outlined" />
+          ))}
+        </Stack>
+      )}
+      {viewer}
+    </Card>
+  );
+}
+
+function CompletionPhotosCard({ wo }) {
+  const photos = [
+    ...wo.photos.before.map((p, i) => ({ url: p.url, label: `Before ${i + 1}`, kind: "before" })),
+    ...wo.photos.after.map((p, i) => ({ url: p.url, label: `After ${i + 1}`, kind: "after" })),
+  ];
+  const [openAt, viewer] = useViewer(photos);
+  const group = (kind, title) => {
+    const list = photos.map((p, i) => ({ ...p, i })).filter((p) => p.kind === kind);
+    if (!list.length) return null;
+    return (
+      <Box>
+        <Typography variant="body2" sx={{ fontWeight: 700, mb: 1 }}>
+          {title}{" "}
+          <Box component="span" sx={{ color: "text.secondary", fontWeight: 400 }}>
+            ({list.length})
+          </Box>
+        </Typography>
+        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))", gap: 1 }}>
+          {list.map((p) => (
+            <Thumb key={p.label} src={p.url} label={p.label} onClick={() => openAt(p.i)} />
           ))}
         </Box>
       </Box>
     );
-  const current = open == null ? null : all[open];
-  const step = (n) => setOpen((i) => (i + n + all.length) % all.length);
+  };
   return (
-    <Section title="Photos">
-      <Stack spacing={2}>
-        {group("Before", photos.before, 0)}
-        {group("After", photos.after, photos.before.length)}
-      </Stack>
-      <Dialog
-        open={current != null}
-        onClose={() => setOpen(null)}
-        maxWidth="lg"
-        onKeyDown={(e) => {
-          if (e.key === "ArrowRight") step(1);
-          if (e.key === "ArrowLeft") step(-1);
-        }}
-        slotProps={{ paper: { sx: { bgcolor: "#111", backgroundImage: "none" } } }}
-      >
-        {current && (
-          <Box sx={{ position: "relative" }}>
-            <Box component="img" src={current.url} alt={`${current.kind} photo`} sx={{ display: "block", maxWidth: "100%", maxHeight: "85vh", mx: "auto" }} />
-            <Box sx={{ position: "absolute", top: 8, left: 12, color: "#fff", fontWeight: 600, textShadow: "0 1px 3px #000" }}>
-              {current.kind} · {open + 1} of {all.length}
-            </Box>
-            <IconButton onClick={() => setOpen(null)} aria-label="Close" sx={{ position: "absolute", top: 4, right: 4, color: "#fff" }}>
-              <CloseIcon />
-            </IconButton>
-            {all.length > 1 && (
-              <>
-                <IconButton onClick={() => step(-1)} aria-label="Previous" sx={{ position: "absolute", left: 4, top: "50%", color: "#fff", bgcolor: "rgba(0,0,0,.35)" }}>
-                  <ChevronLeftIcon />
-                </IconButton>
-                <IconButton onClick={() => step(1)} aria-label="Next" sx={{ position: "absolute", right: 4, top: "50%", color: "#fff", bgcolor: "rgba(0,0,0,.35)" }}>
-                  <ChevronRightIcon />
-                </IconButton>
-              </>
-            )}
-          </Box>
-        )}
-      </Dialog>
-    </Section>
+    <Card icon={ImageIcon} color="primary.main" title="Completion Photos" subtitle={photos.length ? `${wo.photos.before.length} before · ${wo.photos.after.length} after` : null}>
+      {photos.length ? (
+        <Stack spacing={2}>
+          {group("after", "After")}
+          {group("before", "Before")}
+        </Stack>
+      ) : (
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>
+          Before and after photos from the technician will show here.
+        </Typography>
+      )}
+      {viewer}
+    </Card>
   );
 }
 
-function Price({ wo }) {
-  const { lines, total } = wo.pricing;
-  if (!lines.length) {
-    return (
-      <Section title="Your price">
-        <Typography variant="body2" sx={{ color: "text.secondary" }}>
-          {wo.program ? `Billed at your ${wo.program} rates once the work is done.` : "We'll add the price here once it's set."}
-        </Typography>
-      </Section>
-    );
-  }
+function NotesCard({ wo, refreshKey }) {
   return (
-    <Section title="Your price">
-      <Table size="small">
-        <TableBody>
-          {lines.map((l) => (
-            <TableRow key={l.id}>
-              <TableCell sx={{ pl: 0 }}>{l.name}</TableCell>
-              <TableCell align="right" sx={{ pr: 0, fontWeight: 600, color: l.price == null ? "text.secondary" : undefined }}>
-                {l.price == null ? "Pending" : money(l.price)}
-              </TableCell>
-            </TableRow>
-          ))}
-          <TableRow sx={{ "& td": { border: 0, fontWeight: 700 } }}>
-            <TableCell sx={{ pl: 0 }}>Total</TableCell>
-            <TableCell align="right" sx={{ pr: 0 }}>
-              {total == null ? "Pending" : money(total)}
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-    </Section>
+    <Card icon={NoteAltIcon} color="#8e24aa" title="Notes & Communication">
+      <MessagesPanel workOrderId={wo.id} refreshKey={refreshKey} />
+    </Card>
   );
 }
+
+function ReopenDialog({ open, wo, onClose, onDone }) {
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (open) {
+      setReason("");
+      setError("");
+    }
+  }, [open]);
+  const submit = async () => {
+    if (!reason.trim()) return setError("Tell us what still needs attention.");
+    setSaving(true);
+    setError("");
+    try {
+      const { data } = await api.post(`/work-orders/${wo.id}/reopen`, { reason: reason.trim() });
+      onDone(data);
+    } catch (e) {
+      setError(errorMessage(e, "Couldn't reopen it. Try again."));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <Dialog open={open} onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
+      <DialogTitle>Reopen {wo?.work_order_number}?</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>
+          Tell us what still isn't right. It goes to our team and shows in the notes, and we'll follow up.
+        </Typography>
+        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        <TextField
+          autoFocus
+          fullWidth
+          multiline
+          minRows={4}
+          label="What still needs attention?"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          slotProps={{ htmlInput: { maxLength: 1500 } }}
+        />
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button onClick={onClose} disabled={saving}>
+          Cancel
+        </Button>
+        <Button variant="contained" color="warning" onClick={submit} disabled={saving} startIcon={saving ? <CircularProgress size={16} color="inherit" /> : null}>
+          Reopen work order
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+/* ── The page ────────────────────────────────────────────────────────── */
 
 export default function WorkOrderPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const lg = useMediaQuery((t) => t.breakpoints.up("lg"));
+  const md = useMediaQuery((t) => t.breakpoints.up("md"));
   const [wo, setWo] = useState(null);
   const [error, setError] = useState("");
   const [notFound, setNotFound] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const [notesKey, setNotesKey] = useState(0);
 
   const load = useCallback(() => {
     setError("");
@@ -200,7 +554,7 @@ export default function WorkOrderPage() {
   useEffect(load, [load]);
 
   const back = (
-    <Button component={RouterLink} to="/" startIcon={<ArrowBackIcon />} size="small" sx={{ mb: 1.5, ml: -0.5 }}>
+    <Button component={RouterLink} to="/" startIcon={<ArrowBackIcon />} size="small" sx={{ mb: 1, ml: -0.5 }}>
       Work orders
     </Button>
   );
@@ -227,92 +581,68 @@ export default function WorkOrderPage() {
     return (
       <>
         {back}
-        <Stack spacing={2}>
-          <Skeleton variant="rounded" height={96} />
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0,1.6fr) minmax(0,1fr)" }, gap: 2 }}>
-            <Skeleton variant="rounded" height={320} />
-            <Skeleton variant="rounded" height={320} />
-          </Box>
-        </Stack>
+        <Skeleton variant="text" width={320} height={48} />
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr", lg: "1fr 1fr 1fr" }, gap: 2.5, mt: 2 }}>
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} variant="rounded" height={420} />
+          ))}
+        </Box>
       </>
     );
   }
 
-  const address = fullAddress(wo.site);
-  const mapUrl = address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : null;
+  const cards = {
+    details: <DetailsCard key="details" wo={wo} onReopen={() => setReopening(true)} />,
+    site: <SiteCard key="site" wo={wo} />,
+    initial: <InitialPhotosCard key="initial" wo={wo} onUploaded={setWo} />,
+    pricing: <PricingCard key="pricing" wo={wo} />,
+    completion: <CompletionPhotosCard key="completion" wo={wo} />,
+    notes: <NotesCard key="notes" wo={wo} refreshKey={notesKey} />,
+  };
+  // Same columns as the old portal on a computer; fewer columns, sensible
+  // order on smaller screens.
+  const columns = lg
+    ? [["details", "site", "initial"], ["pricing", "completion"], ["notes"]]
+    : md
+      ? [["details", "site", "initial"], ["pricing", "notes", "completion"]]
+      : [["details", "pricing", "notes", "site", "initial", "completion"]];
 
   return (
     <>
       {back}
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mb: 2 }}>
-        <Typography variant="h5" component="h1" sx={{ fontWeight: 700 }}>
-          {wo.work_order_number}
-        </Typography>
-        <StatusChip status={wo.status} size="medium" />
-        {PRIORITY_COLOR[wo.priority] && <Chip variant="outlined" color={PRIORITY_COLOR[wo.priority]} label={`${wo.priority} priority`} sx={{ fontWeight: 600 }} />}
+      <Typography variant="h4" component="h1" sx={{ fontWeight: 800, fontSize: { xs: "1.6rem", md: "2.1rem" } }}>
+        {user?.client?.name ?? "Work order"}
+      </Typography>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mt: 1, mb: 3 }}>
+        <Chip
+          icon={<LocationOnIcon />}
+          label={wo.site?.name ?? "Site"}
+          variant="outlined"
+          color="primary"
+          size="small"
+          sx={{ fontWeight: 600 }}
+        />
+        <Chip label={wo.work_order_number} variant="outlined" size="small" sx={{ fontFamily: "ui-monospace, monospace", fontWeight: 700 }} />
       </Box>
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0,1.6fr) minmax(0,1fr)" }, gap: 2, alignItems: "start" }}>
-        <Stack spacing={2}>
-          <Section>
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(3, 1fr)" }, columnGap: 3, rowGap: 2 }}>
-              <Fact label="Kind of work">{wo.service ?? "—"}</Fact>
-              <Fact label="Priority">{wo.priority ?? "—"}</Fact>
-              <Fact label="Needed by">{fmtDay(wo.due_date)}</Fact>
-              <Fact label="Created">{fmtDate(wo.created_at)}</Fact>
-              <Fact label="Submitted by">{wo.submitted_by ?? "NFC"}</Fact>
-              <Fact label="Your reference">{wo.external_id ?? "—"}</Fact>
-            </Box>
-          </Section>
-
-          <Section title="Site">
-            <Typography sx={{ fontWeight: 600 }}>{wo.site?.name ?? "—"}</Typography>
-            {address && (
-              <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, color: "text.secondary", mt: 0.25 }}>
-                <PlaceOutlinedIcon sx={{ fontSize: 18 }} />
-                {mapUrl ? (
-                  <Link href={mapUrl} target="_blank" rel="noopener" color="inherit" underline="hover" variant="body2">
-                    {address}
-                  </Link>
-                ) : (
-                  <Typography variant="body2">{address}</Typography>
-                )}
-              </Box>
-            )}
-          </Section>
-
-          <Section title="What was asked for">
-            <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", color: wo.scope_of_work ? "text.primary" : "text.secondary" }}>
-              {wo.scope_of_work ?? "No description."}
-            </Typography>
-            {wo.attachments.length > 0 && (
-              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", mt: 1.5 }}>
-                {wo.attachments.map((a) => (
-                  <Chip
-                    key={a.id}
-                    component="a"
-                    href={a.url}
-                    target="_blank"
-                    rel="noopener"
-                    clickable
-                    size="small"
-                    icon={<AttachFileIcon />}
-                    label={a.file_name}
-                    variant="outlined"
-                  />
-                ))}
-              </Stack>
-            )}
-          </Section>
-
-          <Photos photos={wo.photos} />
-        </Stack>
-
-        <Stack spacing={2}>
-          <Price wo={wo} />
-          <MessagesPanel workOrderId={wo.id} />
-        </Stack>
+      <Box sx={{ display: "grid", gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`, gap: 2.5, alignItems: "start" }}>
+        {columns.map((col, i) => (
+          <Stack key={i} spacing={2.5}>
+            {col.map((k) => cards[k])}
+          </Stack>
+        ))}
       </Box>
+
+      <ReopenDialog
+        open={reopening}
+        wo={wo}
+        onClose={() => setReopening(false)}
+        onDone={(data) => {
+          setWo(data);
+          setReopening(false);
+          setNotesKey((k) => k + 1); // the reason is now a note
+        }}
+      />
     </>
   );
 }

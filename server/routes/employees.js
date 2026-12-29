@@ -95,7 +95,6 @@ export default function employeesRouter(prisma) {
         }),
         { headers: { "Content-Type": "application/x-www-form-urlencoded" } },
       );
-      // NOTE: do not log tokenResponse.data — it contains the access token
 
       // --- fetch group members (paginate — see note) ---
       const msUsers = await axios.get(
