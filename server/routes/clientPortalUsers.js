@@ -51,11 +51,12 @@ const USER_SELECT = {
   last_login_at: true,
   created_at: true,
   contact_id: true,
+  invited_by_client_user_id: true,
   InvitedBy: { select: { name: true } },
   Sites: { select: { site_id: true } },
 };
 
-const serialize = (u) => ({
+const serialize = (u, clientInviter = null) => ({
   id: u.id,
   name: u.name,
   email: u.email,
@@ -65,7 +66,8 @@ const serialize = (u) => ({
   last_login_at: u.last_login_at,
   created_at: u.created_at,
   contact_id: u.contact_id,
-  invited_by: u.InvitedBy?.name ?? null,
+  // An employee, or (for someone a client admin added in the portal) that admin
+  invited_by: u.InvitedBy?.name ?? (clientInviter ? `${clientInviter} (client admin)` : null),
   // [] = every site
   site_ids: (u.Sites ?? []).map((s) => s.site_id).sort((a, b) => a - b),
 });
@@ -170,8 +172,9 @@ export default function clientPortalUsersRouter(prisma) {
         prisma.sites.findMany({ where: { client_id: client.id }, select: { id: true, store: true, mailing_city: true, mailing_state: true } }),
       ]);
       const taken = new Set(users.map((u) => u.email));
+      const byId = new Map(users.map((u) => [u.id, u.name]));
       res.json({
-        users: users.map(serialize),
+        users: users.map((u) => serialize(u, u.invited_by_client_user_id ? byId.get(u.invited_by_client_user_id) : null)),
         // Contacts who could be given access: they have an email nobody's using yet.
         contacts: contacts.filter((c) => c.email && looksLikeEmail(normalizeEmail(c.email)) && !taken.has(normalizeEmail(c.email))),
         sites: sites

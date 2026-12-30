@@ -18,6 +18,7 @@ model ClientUsers {
   created_at    DateTime  @default(now())
   /// The employee who gave them access.
   invited_by    Int?
+  invited_by_client_user_id Int?
 
   Client     Clients            @relation(fields: [client_id], references: [id], onUpdate: NoAction)
   Contact    ClientContacts?    @relation(fields: [contact_id], references: [id], onDelete: NoAction, onUpdate: NoAction)

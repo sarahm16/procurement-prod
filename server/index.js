@@ -52,6 +52,7 @@ import clientPortalWorkOrderMessagesRouter from "./routes/clientPortal/workOrder
 import clientPortalUsersRouter from "./routes/clientPortalUsers.js";
 import clientPortalWorkOrderNteRouter from "./routes/clientPortal/workOrderNte.js";
 import clientPortalSitesRouter from "./routes/clientPortal/sites.js";
+import clientPortalUsersSelfServiceRouter from "./routes/clientPortal/users.js";
 
 import prisma from "./db.js";
 
@@ -99,6 +100,8 @@ app.use("/api/pandadoc", pandadocRouter);
 app.use("/api/sourcing", sourcingRouter(prisma));
 app.use("/api/handoff-rules", handoffRulesRouter(prisma));
 app.use("/api/portal/auth", portalAuthRouter(prisma));
+app.use("/api/client-portal/users", clientPortalUsersSelfServiceRouter(prisma));
+
 app.use("/api/client-portal/auth", clientPortalAuthRouter(prisma));
 app.use(
   "/api/client-portal/work-orders/:id/nte-requests",
