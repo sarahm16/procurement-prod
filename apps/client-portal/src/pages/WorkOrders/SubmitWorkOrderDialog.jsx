@@ -4,6 +4,7 @@
 // work order and NFC's team is emailed. Full screen on a phone.
 //
 //   <SubmitWorkOrderDialog open={open} onClose={…} onSubmitted={(wo) => …} />
+//   siteId={12} picks that site to start with (from a site's page)
 import { useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -47,7 +48,7 @@ const today = () => {
 };
 const EMPTY = { site: null, priority: "Normal", trade_id: "", scope_of_work: "", due_date: "", external_id: "", site_contact: "" };
 
-export default function SubmitWorkOrderDialog({ open, onClose, onSubmitted }) {
+export default function SubmitWorkOrderDialog({ open, onClose, onSubmitted, siteId = null }) {
   const phone = useMediaQuery((t) => t.breakpoints.down("sm"));
   const fileRef = useRef(null);
   const [options, setOptions] = useState(null);
@@ -62,7 +63,8 @@ export default function SubmitWorkOrderDialog({ open, onClose, onSubmitted }) {
   // Fresh each time it opens; the options load once.
   useEffect(() => {
     if (!open) return;
-    setForm((f) => ({ ...EMPTY, site: options?.sites?.length === 1 ? options.sites[0] : null }));
+    const startSite = (sites) => (sites?.length === 1 ? sites[0] : sites?.find((s) => s.id === siteId) ?? null);
+    setForm(() => ({ ...EMPTY, site: startSite(options?.sites) }));
     setFiles([]);
     setTouched(false);
     setError("");
@@ -72,7 +74,8 @@ export default function SubmitWorkOrderDialog({ open, onClose, onSubmitted }) {
       .get("/work-orders/form-options")
       .then(({ data }) => {
         setOptions(data);
-        if (data.sites.length === 1) setForm((f) => ({ ...f, site: data.sites[0] }));
+        const site = startSite(data.sites);
+        if (site) setForm((f) => ({ ...f, site }));
       })
       .catch((e) => setLoadError(errorMessage(e, "Couldn't load the form. Try again in a minute.")));
     // eslint-disable-next-line react-hooks/exhaustive-deps

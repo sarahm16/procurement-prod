@@ -58,6 +58,7 @@ import api from "../../api";
 import { StatusChip } from "../WorkOrders/WorkOrdersPage";
 import { PRIORITY_COLOR, cityState, fmtDate, fmtDay, fullAddress, money } from "../WorkOrders/workOrderFormat";
 import MessagesPanel from "./MessagesPanel";
+import NteApprovals from "./NteApprovals";
 
 const MAX_FILES = 10;
 const isImage = (a) => /^image\//.test(a.content_type ?? "") || /\.(jpe?g|png|gif|webp|heic)$/i.test(a.file_name ?? "");
@@ -280,7 +281,7 @@ function SiteCard({ wo }) {
   );
 }
 
-function PricingCard({ wo }) {
+function PricingCard({ wo, onChanged }) {
   const { lines, total } = wo.pricing;
   const showLines = lines.length > 1 || lines.some((l) => l.increase || l.price == null);
   return (
@@ -314,6 +315,8 @@ function PricingCard({ wo }) {
           </Box>
         )}
       </Box>
+
+      <NteApprovals workOrderId={wo.id} currentTotal={total} onAnswered={onChanged} />
 
       <Typography sx={{ fontWeight: 700, mt: 2.5, mb: 1 }}>Scope of Work</Typography>
       <Box sx={{ p: 2, border: 1, borderColor: "divider", borderRadius: 1.5, bgcolor: "action.hover", maxHeight: 520, overflowY: "auto" }}>
@@ -595,7 +598,7 @@ export default function WorkOrderPage() {
     details: <DetailsCard key="details" wo={wo} onReopen={() => setReopening(true)} />,
     site: <SiteCard key="site" wo={wo} />,
     initial: <InitialPhotosCard key="initial" wo={wo} onUploaded={setWo} />,
-    pricing: <PricingCard key="pricing" wo={wo} />,
+    pricing: <PricingCard key="pricing" wo={wo} onChanged={load} />,
     completion: <CompletionPhotosCard key="completion" wo={wo} />,
     notes: <NotesCard key="notes" wo={wo} refreshKey={notesKey} />,
   };
@@ -621,9 +624,24 @@ export default function WorkOrderPage() {
           color="primary"
           size="small"
           sx={{ fontWeight: 600 }}
+          {...(wo.site?.id && { component: RouterLink, to: `/sites/${wo.site.id}`, clickable: true })}
         />
         <Chip label={wo.work_order_number} variant="outlined" size="small" sx={{ fontFamily: "ui-monospace, monospace", fontWeight: 700 }} />
       </Box>
+
+      {wo.approvals_waiting > 0 && (
+        <Alert
+          severity="warning"
+          sx={{ mb: 2.5 }}
+          action={
+            <Button color="inherit" size="small" onClick={() => document.getElementById("nte-approvals")?.scrollIntoView({ behavior: "smooth", block: "center" })}>
+              Review
+            </Button>
+          }
+        >
+          <strong>Approval needed.</strong> NFC is asking you to approve an increase to the NTE. Details are under Pricing &amp; Scope.
+        </Alert>
+      )}
 
       <Box sx={{ display: "grid", gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))`, gap: 2.5, alignItems: "start" }}>
         {columns.map((col, i) => (

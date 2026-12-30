@@ -40,6 +40,9 @@ export function StatusChip({ status, size = "small" }) {
   return <Chip size={size} label={status.label} color={status.color ?? "default"} sx={{ fontWeight: 600 }} />;
 }
 
+/** An NTE increase is waiting on the client's answer. */
+const ApprovalChip = () => <Chip size="small" variant="outlined" color="warning" label="Approval needed" sx={{ fontWeight: 700, borderWidth: 2 }} />;
+
 function PriorityText({ priority }) {
   if (!priority) return <Typography variant="body2" sx={{ color: "text.disabled" }}>—</Typography>;
   const color = PRIORITY_COLOR[priority];
@@ -67,14 +70,14 @@ function EmptyState({ filtered, onCreate }) {
   );
 }
 
-function WorkOrderTable({ rows, onOpen }) {
+export function WorkOrderTable({ rows, onOpen, hideSite = false }) {
   return (
     <Paper variant="outlined" sx={{ overflowX: "auto" }}>
-      <Table size="small" sx={{ minWidth: 860, "& td, & th": { py: 1.25 } }}>
+      <Table size="small" sx={{ minWidth: hideSite ? 680 : 860, "& td, & th": { py: 1.25 } }}>
         <TableHead>
           <TableRow sx={{ "& th": { fontWeight: 700, color: "text.secondary", fontSize: "0.75rem", textTransform: "uppercase", letterSpacing: "0.04em" } }}>
             <TableCell>Work order</TableCell>
-            <TableCell>Site</TableCell>
+            {!hideSite && <TableCell>Site</TableCell>}
             <TableCell>Status</TableCell>
             <TableCell>Priority</TableCell>
             <TableCell>Created</TableCell>
@@ -98,16 +101,21 @@ function WorkOrderTable({ rows, onOpen }) {
                   {wo.service ?? "—"}
                 </Typography>
               </TableCell>
+              {!hideSite && (
+                <TableCell>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {wo.site?.name ?? "—"}
+                  </Typography>
+                  <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                    {cityState(wo.site)}
+                  </Typography>
+                </TableCell>
+              )}
               <TableCell>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {wo.site?.name ?? "—"}
-                </Typography>
-                <Typography variant="body2" sx={{ color: "text.secondary" }}>
-                  {cityState(wo.site)}
-                </Typography>
-              </TableCell>
-              <TableCell>
-                <StatusChip status={wo.status} />
+                <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
+                  <StatusChip status={wo.status} />
+                  {wo.approvals_waiting > 0 && <ApprovalChip />}
+                </Stack>
               </TableCell>
               <TableCell>
                 <PriorityText priority={wo.priority} />
@@ -136,13 +144,14 @@ function WorkOrderTable({ rows, onOpen }) {
   );
 }
 
-function WorkOrderCards({ rows, onOpen }) {
+export function WorkOrderCards({ rows, onOpen }) {
   return (
     <Stack spacing={1.25}>
       {rows.map((wo) => (
         <Paper key={wo.id} variant="outlined" onClick={() => onOpen(wo)} sx={{ p: 1.75, cursor: "pointer", "&:active": { bgcolor: "action.hover" } }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             <Typography sx={{ fontWeight: 700, flex: 1 }}>{wo.work_order_number}</Typography>
+            {wo.approvals_waiting > 0 && <ApprovalChip />}
             <StatusChip status={wo.status} />
           </Box>
           <Typography variant="body2" sx={{ fontWeight: 600, mt: 0.5 }}>
@@ -209,7 +218,8 @@ export default function WorkOrdersPage() {
   const filtered = useMemo(
     () =>
       rows.filter(
-        (w) => (status === "all" || w.status?.label === status) && (siteId === "all" || w.site?.id === siteId) && matchesSearch(w, search),
+        (w) =>
+          (status === "all" || (status === "approval" ? w.approvals_waiting > 0 : w.status?.label === status)) && (siteId === "all" || w.site?.id === siteId) && matchesSearch(w, search),
       ),
     [rows, status, siteId, search],
   );
@@ -275,6 +285,7 @@ export default function WorkOrdersPage() {
             />
             <TextField select size="small" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} sx={{ minWidth: 180 }}>
               <MenuItem value="all">All statuses</MenuItem>
+              {rows.some((w) => w.approvals_waiting > 0) && <MenuItem value="approval">Approval needed</MenuItem>}
               {statuses.map((s) => (
                 <MenuItem key={s.label} value={s.label}>
                   {s.label}

@@ -105,13 +105,16 @@ export async function namesFor(prisma, rows) {
   const ids = (keys) => [...new Set(rows.flatMap((r) => keys.map((k) => r[k])).filter(Boolean))];
   const empIds = ids(["requested_by", "sent_to_client_by", "decided_by", "client_response_recorded_by"]);
   const vuIds = ids(["requested_by_vendor_user_id"]);
-  const [emps, vus] = await Promise.all([
+  const cuIds = ids(["client_responded_by_client_user_id"]);
+  const [emps, vus, cus] = await Promise.all([
     empIds.length ? prisma.employees.findMany({ where: { id: { in: empIds } }, select: { id: true, name: true } }) : [],
     vuIds.length ? prisma.vendorUsers.findMany({ where: { id: { in: vuIds } }, select: { id: true, name: true, email: true } }) : [],
+    cuIds.length ? prisma.clientUsers.findMany({ where: { id: { in: cuIds } }, select: { id: true, name: true } }) : [],
   ]);
   return {
     employee: (id) => emps.find((e) => e.id === id)?.name ?? null,
     vendorUser: (id) => vus.find((v) => v.id === id) ?? null,
+    clientUser: (id) => cus.find((c) => c.id === id)?.name ?? null,
   };
 }
 
@@ -142,6 +145,8 @@ export function opsView(r, names) {
           responded_at: r.client_responded_at,
           deny_reason: r.client_deny_reason,
           recorded_by: names.employee(r.client_response_recorded_by),
+          // Set when the client answered in the client portal themselves.
+          answered_by_client: r.client_responded_by_client_user_id ? names.clientUser(r.client_responded_by_client_user_id) ?? "The client" : null,
         }
       : null,
     approved_vendor_amount: num(r.approved_vendor_amount),

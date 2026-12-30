@@ -49,6 +49,9 @@ import portalWorkOrderNteRouter from "./routes/portal/workOrderNte.js";
 import clientVpRoutes from "./routes/clientVpRoutes.js";
 import clientPortalWorkOrdersRouter from "./routes/clientPortal/workOrders.js";
 import clientPortalWorkOrderMessagesRouter from "./routes/clientPortal/workOrderMessages.js";
+import clientPortalUsersRouter from "./routes/clientPortalUsers.js";
+import clientPortalWorkOrderNteRouter from "./routes/clientPortal/workOrderNte.js";
+import clientPortalSitesRouter from "./routes/clientPortal/sites.js";
 
 import prisma from "./db.js";
 
@@ -98,9 +101,16 @@ app.use("/api/handoff-rules", handoffRulesRouter(prisma));
 app.use("/api/portal/auth", portalAuthRouter(prisma));
 app.use("/api/client-portal/auth", clientPortalAuthRouter(prisma));
 app.use(
+  "/api/client-portal/work-orders/:id/nte-requests",
+  clientPortalWorkOrderNteRouter(prisma),
+);
+
+app.use(
   "/api/client-portal/work-orders/:id/messages",
   clientPortalWorkOrderMessagesRouter(prisma),
 );
+app.use("/api/client-portal/sites", clientPortalSitesRouter(prisma));
+
 app.use("/api/client-portal/work-orders", clientPortalWorkOrdersRouter(prisma));
 
 app.use("/api/quickbooks", quickbooksRouter(prisma));
@@ -127,6 +137,7 @@ app.use("/api/portal/work-orders", portalWorkOrdersRouter(prisma));
 app.use("/api/portal/documents", portalDocumentsRouter(prisma));
 app.use("/api/portal/support", portalSupportRouter(prisma));
 app.use("/api/client-vps", clientVpRoutes(prisma));
+app.use("/api/clients/:clientId/portal-users", clientPortalUsersRouter(prisma));
 
 // Catch-all LAST — hands everything else to React Router
 // app.get("/*splat", (req, res) => {

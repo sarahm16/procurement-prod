@@ -53,14 +53,42 @@ export const CLIENT_LIST_SELECT = {
   Services: SERVICES,
   Program: { select: { Program: { select: { name: true } } } },
   SubmittedByClientUser: { select: { name: true } },
+  // NTE increases waiting on the client's answer
+  NteRequests: { where: { status: "with_client" }, select: { id: true } },
 };
 
 export const CLIENT_DETAIL_SELECT = {
   ...CLIENT_LIST_SELECT,
   start_date: true,
   scope_of_work: true,
+  Site: {
+    select: {
+      ...SITE.select,
+      Contacts: { select: { id: true, name: true, email: true, phone: true, contact_role_id: true }, orderBy: { id: "asc" } },
+    },
+  },
   Children: { select: { id: true } },
 };
+
+const PRIMARY_CONTACT_ROLE = 1;
+/** The site's primary contact, else its first one. */
+const siteContact = (site) => {
+  const list = site?.Contacts ?? [];
+  const c = list.find((x) => x.contact_role_id === PRIMARY_CONTACT_ROLE) ?? list[0];
+  return c ? { name: text(c.name), email: text(c.email), phone: text(c.phone) } : null;
+};
+
+/**
+ * Whether the client can reopen it from the portal: only a finished job
+ * that's still with ops. Once it's in finance they message us instead.
+ */
+export function reopenState(wo) {
+  const completed = wo.Status?.name === "Completed";
+  if (wo.phase === "finance") {
+    return { can_reopen: false, reopen_note: "This job is closed out with our accounting team. If something isn't right, send us a note and we'll take care of it." };
+  }
+  return { can_reopen: completed, reopen_note: null };
+}
 
 const siteView = (s = {}) => ({
   id: s.id ?? null,
@@ -93,6 +121,7 @@ export function serializeClientListItem(wo) {
     due_date: wo.due_date,
     external_id: text(wo.external_id),
     submitted_by: wo.SubmittedByClientUser?.name ?? null,
+    approvals_waiting: (wo.NteRequests ?? []).length,
   };
 }
 
@@ -126,6 +155,9 @@ export function serializeClientWorkOrder(wo, files = []) {
   const program = wo.Program?.Program?.name ?? null;
   return {
     ...serializeClientListItem(wo),
+    site: { ...siteView(wo.Site), contact: siteContact(wo.Site) },
+    created_by: wo.SubmittedByClientUser?.name ?? "NFC",
+    ...reopenState(wo),
     start_date: wo.start_date,
     scope_of_work: text(wo.scope_of_work),
     program,
@@ -134,7 +166,7 @@ export function serializeClientWorkOrder(wo, files = []) {
       before: files.filter((a) => PHOTO_CATEGORIES[a.category] === "before").map(photo),
       after: files.filter((a) => PHOTO_CATEGORIES[a.category] === "after").map(photo),
     },
-    // Files someone at the client attached (when submitting it, so far).
+    // Files someone at the client attached, when submitting it or after.
     attachments: files
       .filter((a) => a.uploaded_by_client_user_id != null)
       .map((a) => ({ id: a.id, url: a.blob_url, file_name: a.file_name, content_type: a.content_type, created_at: a.created_at })),

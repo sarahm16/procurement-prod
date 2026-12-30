@@ -1,6 +1,9 @@
-// services/clientRequestNotifications.js — tells ops about work a client
-// submitted in the client portal. Goes to OPS_NOTIFICATIONS_EMAIL (the shared
-// inbox); ops assigns the Team from there.
+// services/clientRequestNotifications.js — tells ops what a client did in the
+// client portal.
+//   notifyClientSubmission  new work order → OPS_NOTIFICATIONS_EMAIL (the shared
+//                           inbox); ops assigns the Team from there
+//   notifyClientReopened    a completed job reopened → the work order's Team,
+//                           else the shared inbox
 //
 // Call without awaiting, so a mail problem never fails the submission:
 //   notifyClientSubmission(prisma, id).catch((e) => console.error(...))
@@ -73,4 +76,40 @@ export async function notifyClientSubmission(prisma, workOrderId) {
     ${link ? button(link, "Open the work order") : ""}`);
   await sendMail({ to, subject, html, ...(who?.email && { replyTo: who.email }) });
   return { sent: 1 };
+}
+
+/** Our team on the work order, else the shared inbox. */
+async function teamEmails(prisma, workOrderId) {
+  const team = await prisma.roleAssignments.findMany({
+    where: { entity_type_id: 4, entity_id: workOrderId },
+    select: { Employee: { select: { email: true, terminated: true } } },
+  });
+  const emails = [...new Set(team.map((t) => t.Employee).filter((e) => e && !e.terminated && e.email).map((e) => e.email.trim().toLowerCase()))];
+  const inbox = String(process.env.OPS_NOTIFICATIONS_EMAIL ?? "").trim();
+  if (!emails.length && inbox) emails.push(inbox);
+  return emails;
+}
+
+/**
+ * A client reopened a completed work order from the portal. Goes to the work
+ * order's Team (or the shared inbox), with their reason.
+ */
+export async function notifyClientReopened(prisma, workOrderId, { reason, by }) {
+  const to = await teamEmails(prisma, workOrderId);
+  if (!to.length) return { sent: 0, skipped: "no recipients" };
+  const wo = await prisma.workOrders.findUnique({
+    where: { id: workOrderId },
+    select: { id: true, work_order_number: true, Site: { select: { store: true, Client: { select: { client: true } } } } },
+  });
+  if (!wo) return { sent: 0 };
+  const client = wo.Site?.Client?.client ?? "The client";
+  const link = base("OPS_APP_URL") ? `${base("OPS_APP_URL")}/workorders/${wo.id}` : null;
+  const subject = `Client reopened ${wo.work_order_number} · ${client}${wo.Site?.store ? ` · ${wo.Site.store}` : ""}`;
+  const html = wrap(`
+    <p><strong>${esc(by?.name ?? "Someone")}</strong> at <strong>${esc(client)}</strong> reopened <strong>${esc(wo.work_order_number)}</strong> in the client portal. It's back to <strong>Reopened</strong>.</p>
+    ${quote(reason)}
+    <p style="margin-top:20px;">Their reason is also in the work order's client Messages, so you can reply there.</p>
+    ${link ? button(link, "Open the work order") : ""}`);
+  await Promise.all(to.map((addr) => sendMail({ to: addr, subject, html, ...(by?.email && { replyTo: by.email }) })));
+  return { sent: to.length };
 }

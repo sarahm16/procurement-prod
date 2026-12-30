@@ -8,8 +8,9 @@
 //   • "Ask the client" starts our own request to the client, no vendor needed.
 //
 // Approving adds an "NTE increase #id" line to Services & pricing, so totals,
-// vendor pay and QuickBooks pick it up. Until the client portal is live, ops
-// sends the request to the client and records the answer here.
+// vendor pay and QuickBooks pick it up. Clients with portal access are emailed
+// and answer in the client portal; for anyone else ops sends it and records
+// their answer here.
 //
 //   <NteRequestsCard />   (inside WorkOrderDetailProvider)
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -302,7 +303,8 @@ function ClientRequestDialog({ open, request, onClose, onSubmit }) {
       />
       <FilePicker files={files} setFiles={setFiles} />
       <Alert severity="info" icon={false} sx={{ py: 0.5 }}>
-        Until the client portal is live, send this to the client yourself. Then record their answer here.
+        The client's portal logins for this site are emailed and can approve or decline it in the client portal. If the client has no portal access, or
+        answers by phone or email, record their answer here.
       </Alert>
     </DialogShell>
   );
@@ -557,14 +559,17 @@ function RequestRow({ r, locked, onAction }) {
       )}
       {c?.response === "denied" && (
         <Alert severity={r.status === "pending" ? "warning" : "error"} sx={{ mt: 1, py: 0 }}>
-          Client said no{c.responded_at ? ` on ${date(c.responded_at)}` : ""}
+          {c.answered_by_client ? `${c.answered_by_client} said no in the client portal` : "Client said no"}
+          {c.responded_at ? ` on ${date(c.responded_at)}` : ""}
           {c.deny_reason ? `: ${c.deny_reason}` : "."}
           {r.status === "pending" ? " Approve it anyway or deny it." : ""}
         </Alert>
       )}
       {r.status === "approved" && (
         <Alert severity="success" sx={{ mt: 1, py: 0 }}>
-          {c?.response === "approved" ? `Client approved ${money(c.amount)}` : "Approved"}
+          {c?.response === "approved"
+            ? `${c.answered_by_client ? `${c.answered_by_client} approved` : "Client approved"} ${money(c.amount)}${c.answered_by_client ? " in the client portal" : ""}`
+            : "Approved"}
           {r.approved_vendor_amount != null ? ` · vendor +${money(r.approved_vendor_amount)}` : ""}
           {r.decided_by ? ` · ${r.decided_by}` : ""} · {date(r.decided_at)}. Added to Services &amp; pricing.
         </Alert>

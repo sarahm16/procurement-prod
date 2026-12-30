@@ -13,7 +13,8 @@
 //        client_amount, client_reason, files?, user_id
 //   POST /api/workorders/:id/nte-requests/:rid/client-response
 //        { response: "approved" | "denied", reason?, trade_id?, user_id }
-//        Until the client portal records it, our team records the client's answer.
+//        For a client who answered by phone or email. Clients with portal
+//        access are emailed when it's sent and answer in the portal.
 //
 // Register in routes/workorders.js with the other register… calls:
 //   import { registerNteRoutes } from "./workOrderNteRoutes.js";
@@ -35,7 +36,8 @@ import {
   textOf,
   tradeFor,
 } from "../services/nteRequests.js";
-import { notifyNteDecided } from "../services/nteNotifications.js";
+import { notifyNteDecided, notifyNteSentToClient } from "../services/nteNotifications.js";
+import { recordClientResponse } from "../services/nteClientResponse.js";
 
 const CONTAINER = "workorder-attachments";
 const MAX_FILES = 10;
@@ -135,7 +137,7 @@ export function registerNteRoutes(router, prisma) {
       const clientAmount = amountOf(req.body?.client_amount, "client_amount", "how much more the client pays");
       const vendorAmount = req.body?.vendor_amount ? amountOf(req.body.vendor_amount, "vendor_amount", "the vendor amount") : null;
       const clientReason = textOf(req.body?.client_reason, "client_reason", "a reason for the client");
-      await prisma.$transaction(async (tx) => {
+      const created = await prisma.$transaction(async (tx) => {
         const r = await tx.workOrderNteRequests.create({
           data: {
             work_order_id: wo.id,
@@ -158,7 +160,10 @@ export function registerNteRoutes(router, prisma) {
           userId,
           action: `Asked the client for an NTE increase of ${money(clientAmount)}${vendorAmount ? ` (vendor ${money(vendorAmount)} more, ${marginOf(vendorAmount, clientAmount)}% margin)` : ""}${files ? `, with ${files} attachment${files === 1 ? "" : "s"}` : ""}`,
         });
+        return r;
       });
+      // Client logins for the site are emailed a link to approve it in the portal.
+      notifyNteSentToClient(prisma, created.id).catch((e) => console.error("NTE client email failed:", e));
       await view(res, wo.id, 201);
     } catch (e) {
       fail(res, e, "creating a client NTE request");
@@ -235,6 +240,7 @@ export function registerNteRoutes(router, prisma) {
           action: `Sent the NTE increase to the client: vendor ${money(num(r.vendor_amount))} → client ${money(clientAmount)} (${marginOf(num(r.vendor_amount), clientAmount)}% margin)${files ? `, with ${files} attachment${files === 1 ? "" : "s"}` : ""}`,
         });
       });
+      notifyNteSentToClient(prisma, r.id).catch((e) => console.error("NTE client email failed:", e));
       await view(res, wo.id);
     } catch (e) {
       fail(res, e, "sending an NTE request to the client");
@@ -246,37 +252,13 @@ export function registerNteRoutes(router, prisma) {
       const userId = userIdOf(req);
       const wo = await workOrder(req.params.id);
       const r = await request(wo, req.params.rid);
-      if (r.status !== "with_client") throw new NteError(409, "This request isn't waiting on the client");
-      const response = req.body?.response;
-      if (!["approved", "denied"].includes(response)) throw new NteError(400, "response must be approved or denied", "response");
-      const reason = response === "denied" ? textOf(req.body?.reason, "reason", "the client's reason", { required: false, max: 1000 }) : null;
-      const vendorRequest = r.source === "vendor";
-      let decided = false;
-      await prisma.$transaction(async (tx) => {
-        const data = { client_response: response, client_responded_at: new Date(), client_deny_reason: reason, client_response_recorded_by: userId };
-        if (response === "approved") {
-          // The client pays more: the increase goes on the work order, and a
-          // vendor's request is approved for what they asked.
-          const vendorAmount = num(r.vendor_amount);
-          const lineId = await addIncreaseLine(tx, r, { vendorAmount, clientAmount: num(r.client_amount), tradeId: await tradeFor(tx, wo.id, req.body?.trade_id) });
-          Object.assign(data, { status: "approved", approved_vendor_amount: vendorAmount, decided_at: new Date(), decided_by: userId, service_line_id: lineId });
-          decided = vendorRequest;
-        } else if (vendorRequest) {
-          // Back to us: approve it anyway (we absorb it) or deny the vendor.
-          data.status = "pending";
-        } else {
-          Object.assign(data, { status: "denied", deny_reason: reason || "The client declined", decided_at: new Date(), decided_by: userId });
-        }
-        await tx.workOrderNteRequests.update({ where: { id: r.id }, data });
-        await logActivity(tx, {
-          entityTypeId: WORK_ORDER,
-          entityId: wo.id,
-          userId,
-          action:
-            response === "approved"
-              ? `Recorded the client's approval of the NTE increase: client ${money(num(r.client_amount))} more${vendorRequest ? `, vendor ${money(num(r.vendor_amount))} more` : ""}`
-              : `Recorded that the client declined the NTE increase of ${money(num(r.client_amount))}${reason ? `: ${reason}` : ""}${vendorRequest ? ". The vendor's request is back for a decision." : ""}`,
-        });
+      const { decided } = await recordClientResponse(prisma, {
+        wo,
+        r,
+        response: req.body?.response,
+        reason: req.body?.reason,
+        tradeId: req.body?.trade_id,
+        by: { userId },
       });
       if (decided) notifyNteDecided(prisma, r.id).catch((e) => console.error("NTE decision email failed:", e));
       await view(res, wo.id);

@@ -29,6 +29,8 @@ model WorkOrderNteRequests {
   client_responded_at         DateTime?
   client_deny_reason          String?   @db.NVarChar(1000)
   client_response_recorded_by Int?
+  /// Set when the client answered in the client portal (a ClientUsers id).
+  client_responded_by_client_user_id Int?
 
   /// Our decision.
   approved_vendor_amount      Decimal?  @db.Decimal(12, 2)
